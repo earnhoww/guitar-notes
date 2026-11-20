@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chordRole, compatibleKeys, detectChords, formatKey, formatShape, parseShape, parseTuning, soundingNotes } from '../src/lib/music.ts'
+import {
+  chordRole, compatibleKeys, degreeAtFret, detectChords, formatKey, formatShape, matchingChordSuggestion, midiNotes,
+  MUTED_SHAPE, noteAtFret, parseChord, parseShape, parseTuning, soundingNotes, transposeShape,
+} from '../src/lib/music.ts'
 
 test('compact and high-fret shapes preserve the six low-to-high positions', () => {
   assert.deepEqual(parseShape('x32000'), [null, 3, 2, 0, 0, 0])
@@ -22,6 +25,45 @@ test('detection matches exact pitch sets and retains inversion alternatives', ()
   assert.deepEqual(detectChords(parseShape('15 3 2 0 1 x')!), ['C'])
 })
 
+test('transposing shifts every sounding string together within the fretboard', () => {
+  const cmaj7 = parseShape('x32000')!
+  const higher = transposeShape(cmaj7, 1)!
+  assert.deepEqual(higher, [null, 4, 3, 1, 1, 1])
+  assert.deepEqual(transposeShape(higher, -1), cmaj7)
+  assert.equal(transposeShape(cmaj7, -1), null)
+  assert.equal(transposeShape(parseShape('x x x x x 24')!, 1), null)
+  assert.equal(transposeShape(MUTED_SHAPE, 1), null)
+})
+
+test('an edited shape retains a matching interpretation and updates its inversion', () => {
+  const shifted = transposeShape(parseShape('x02010')!, 1)!
+  assert.equal(matchingChordSuggestion(detectChords(shifted), 'C6/A', 1), 'C#6/A#')
+  assert.equal(matchingChordSuggestion(['C/E'], 'C'), null)
+  assert.equal(matchingChordSuggestion(['C#maj7'], 'D♭Δ7'), 'C#maj7')
+})
+
+test('fret labels respect tuning, key spelling, and the chord root rather than the bass', () => {
+  assert.equal(noteAtFret('D2', 1, { tonic: 3, mode: 'major' }), 'Eb')
+  assert.equal(degreeAtFret('A2', 3, parseChord('C/E')!), '1')
+  assert.equal(degreeAtFret('E4', 0, parseChord('C/E')!), '3')
+  assert.equal(degreeAtFret('G3', 0, parseChord('C/E')!), '5')
+  assert.equal(degreeAtFret('D3', 1, parseChord('Cm')!), '♭3')
+  assert.equal(degreeAtFret('G3', 1, parseChord('Caug')!), '♯5')
+  assert.equal(degreeAtFret('A2', 0, parseChord('Cdim7')!), '♭♭7')
+})
+
+test('explicit accidental spelling applies to note labels, chord roots, and slash basses', () => {
+  const shape = parseShape('x13121')!
+  const key = { tonic: 3, mode: 'major' } as const
+  assert.equal(noteAtFret('D2', 1, key, 'sharps'), 'D#')
+  assert.equal(noteAtFret('D2', 1, key, 'flats'), 'Eb')
+  assert.deepEqual(soundingNotes(shape, key, undefined, 'flats'), ['Bb', 'F', 'Ab', 'Db', 'F'])
+  assert.deepEqual(detectChords(shape, key, undefined, 'sharps'), ['A#m7', 'C#6/A#'])
+  const flats = detectChords(shape, key, undefined, 'flats')
+  assert.deepEqual(flats, ['Bbm7', 'Db6/Bb'])
+  assert.equal(matchingChordSuggestion(flats, 'C#6/A#'), 'Db6/Bb')
+})
+
 test('custom tuning accepts six explicit pitches and preserves accidental spellings', () => {
   assert.deepEqual(parseTuning(' e♭2  b♭2\tEb3\nA♭3 c4 e♭4 '), ['Eb2', 'Bb2', 'Eb3', 'Ab3', 'C4', 'Eb4'])
   assert.equal(parseTuning('D2 A2 D3 G3 B3'), null)
@@ -37,6 +79,12 @@ test('open pitches update chord detection and their octaves determine the bass',
   assert.deepEqual(detectChords(openShape, null, openG), ['G/D'])
   assert.deepEqual(detectChords(parseShape('000xxx')!, null, ['E4', 'G3', 'C4', 'A3', 'B3', 'E4']), ['C/G'])
   assert.deepEqual(detectChords(parseShape('000xxx')!, null, ['B#3', 'E3', 'G3', 'A3', 'B3', 'E4']), ['C/E'])
+})
+
+test('playback pitches preserve string order, tuning, and octaves', () => {
+  assert.deepEqual(midiNotes(parseShape('x32000')!), [48, 52, 55, 59, 64])
+  const openG = parseTuning('D2 G2 D3 G3 B3 D4')!
+  assert.deepEqual(midiNotes(parseShape('000000')!, openG), [38, 43, 50, 55, 59, 62])
 })
 
 test('roles agree across saved chords and compatible keys', () => {

@@ -10,6 +10,9 @@ const presets = [
   { name: 'Drop D', tuning: ['D2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
   { name: 'DADGAD', tuning: ['D2', 'A2', 'D3', 'G3', 'A3', 'D4'] },
   { name: 'Open G', tuning: ['D2', 'G2', 'D3', 'G3', 'B3', 'D4'] },
+  { name: 'F Standard', tuning: ['F2', 'A#2', 'D#3', 'G#3', 'C3', 'F4'] },
+  { name: 'Eb Standard', tuning: ['Eb2', 'Ab2', 'Db3', 'Gb3', 'Bb3', 'Eb4'] },
+  { name: 'FACGCE', tuning: ['F2', 'A2', 'C3', 'G3', 'C3', 'E4'] },
 ] satisfies { name: string; tuning: Tuning }[]
 
 export function TuningControl({ tuning, hasChords, onChange }: {

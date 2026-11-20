@@ -1,9 +1,12 @@
 import { useId, useRef, useState } from 'react'
+import { arrayMove } from '@dnd-kit/sortable'
 import { AudioLines, ChevronDown, Guitar, ListMusic, NotebookPen, Pencil, Plus, Trash2 } from 'lucide-react'
-import { chordRole, formatKey, KEYS, type Key, type Shape } from '../lib/music'
+import { formatKey, KEYS, type AccidentalSpelling, type Key, type Shape } from '../lib/music'
 import { makeId, type Chord, type Idea } from '../lib/notebook'
-import { ChordDiagram } from './chord-diagram'
+import type { PlaybackControls } from '../lib/use-chord-playback'
+import { ChordProgression } from './chord-progression'
 import { ChordEditor, Visualiser } from './chord-tools'
+import type { FretLabelMode } from './shape-editor'
 import { TuningControl } from './tuning-control'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
@@ -14,13 +17,17 @@ function keyValue(key: Key) {
   return `${key.mode}-${key.tonic}`
 }
 
-export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
+export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingChange, playback, onChange, onRename, onDelete }: {
   idea: Idea
+  accidentalSpelling: AccidentalSpelling
+  onAccidentalSpellingChange: (spelling: AccidentalSpelling) => void
+  playback: PlaybackControls
   onChange: (change: (idea: Idea) => Idea) => void
   onRename: () => void
   onDelete: () => void
 }) {
   const [panel, setPanel] = useState<Panel>({ type: 'visualiser' })
+  const [labelMode, setLabelMode] = useState<FretLabelMode>('notes')
   const visualiserButton = useRef<HTMLButtonElement>(null)
   const panelContainer = useRef<HTMLDivElement>(null)
   const cards = useRef<HTMLDivElement>(null)
@@ -41,7 +48,7 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
   function closePanel() {
     setPanel(selectedChord ? { type: 'visualiser' } : null)
     if (selectedChord) {
-      const selected = cards.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+      const selected = cards.current?.querySelector<HTMLButtonElement>('.chord-card[aria-pressed="true"]')
       selected?.focus()
     } else {
       requestAnimationFrame(() => visualiserButton.current?.focus())
@@ -63,15 +70,13 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
     openPanel({ type: 'chord', id: copy.id })
   }
 
-  function moveChord(offset: number) {
+  function moveChord(id: string, targetId: string) {
+    if (id === targetId) return
     onChange((current) => {
-      const chords = [...current.chords]
-      const from = chords.findIndex((chord) => chord.id === selectedChord.id)
-      const to = from + offset
-      if (from < 0 || to < 0 || to >= chords.length) return current
-      chords[to] = current.chords[from]
-      chords[from] = current.chords[to]
-      return { ...current, chords }
+      const from = current.chords.findIndex((chord) => chord.id === id)
+      const to = current.chords.findIndex((chord) => chord.id === targetId)
+      if (from < 0 || to < 0) return current
+      return { ...current, chords: arrayMove(current.chords, from, to) }
     })
   }
 
@@ -87,7 +92,7 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
             <div className="key-control">
               <AudioLines size={17} aria-hidden="true" />
               <label htmlFor={`${id}-key`}>Key</label>
-              <div className="key-select">
+              <div className="select-control">
                 <select id={`${id}-key`} value={idea.key ? keyValue(idea.key) : ''}
                   onChange={(event) => {
                     const key = KEYS.find((key) => keyValue(key) === event.target.value) ?? null
@@ -122,8 +127,13 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
           <div ref={panelContainer} className="panel-container">
             {selectedChord ? (
               <ChordEditor key={selectedChord.id} chord={selectedChord} index={chordIndex} count={idea.chords.length}
-                musicalKey={idea.key} tuning={idea.tuning}
-                onClose={closePanel} onDuplicate={duplicateChord} onMove={moveChord}
+                musicalKey={idea.key} tuning={idea.tuning} labelMode={labelMode} onLabelModeChange={setLabelMode}
+                accidentalSpelling={accidentalSpelling} onAccidentalSpellingChange={onAccidentalSpellingChange} playback={playback}
+                onClose={closePanel} onDuplicate={duplicateChord}
+                onMove={(offset) => {
+                  const target = idea.chords[chordIndex + offset]
+                  if (target) moveChord(selectedChord.id, target.id)
+                }}
                 onChange={(change) => onChange((current) => ({
                   ...current, chords: current.chords.map((chord) => chord.id === selectedChord.id ? { ...chord, ...change } : chord),
                 }))}
@@ -132,7 +142,9 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
                   onChange((current) => ({ ...current, chords: current.chords.filter((chord) => chord.id !== selectedChord.id) }))
                   openPanel(adjacent ? { type: 'chord', id: adjacent.id } : { type: 'visualiser' })
                 }} />
-            ) : <Visualiser musicalKey={idea.key} tuning={idea.tuning} onAdd={addChord} onClose={closePanel} />}
+            ) : <Visualiser musicalKey={idea.key} tuning={idea.tuning} labelMode={labelMode} onLabelModeChange={setLabelMode}
+              accidentalSpelling={accidentalSpelling} onAccidentalSpellingChange={onAccidentalSpellingChange} playback={playback}
+              onAdd={addChord} onClose={closePanel} />}
           </div>
         )}
 
@@ -149,20 +161,8 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
               <Button variant="outline" size="sm" onClick={() => openPanel({ type: 'visualiser' }, 'shape')}><Plus /> Add chord</Button>
             </header>
             {idea.chords.length > 0 ? (
-              <div ref={cards} className="chord-grid">
-                {idea.chords.map((chord, index) => {
-                  const role = chord.manualRole ?? chordRole(chord.name, idea.key)
-                  return (
-                    <button type="button" className="chord-card" key={chord.id} aria-pressed={selectedChord?.id === chord.id}
-                      onClick={() => openPanel({ type: 'chord', id: chord.id })}>
-                      <span className="sr-only">Chord {index + 1}: </span>
-                      <span className="chord-title">{chord.name}</span>
-                      <ChordDiagram shape={chord.shape} />
-                      <span className="chord-role">{role && <span className={chord.manualRole ? 'role-chip manual-chip' : 'role-chip'}>{role}</span>}</span>
-                    </button>
-                  )
-                })}
-              </div>
+              <ChordProgression chords={idea.chords} musicalKey={idea.key} selectedId={selectedChord?.id} gridRef={cards}
+                onSelect={(id) => openPanel({ type: 'chord', id })} onReorder={moveChord} />
             ) : (
               <div className="progression-empty">
                 <ListMusic size={27} aria-hidden="true" />

@@ -1,7 +1,9 @@
 export type Fret = number | null
 export type Shape = [Fret, Fret, Fret, Fret, Fret, Fret]
+export type TransposeStep = -1 | 1
 export type Tuning = readonly [string, string, string, string, string, string]
 export type Key = { tonic: number; mode: 'major' | 'minor' }
+export type AccidentalSpelling = 'sharps' | 'flats'
 
 export const MAX_FRET = 24
 export const MUTED_SHAPE: Shape = [null, null, null, null, null, null]
@@ -41,6 +43,13 @@ export function parseShape(value: string): Shape | null {
 
 export function formatShape(shape: Shape) {
   return shape.map((fret) => fret ?? 'x').join(shape.some((fret) => (fret ?? 0) > 9) ? ' ' : '')
+}
+
+export function transposeShape(shape: Shape, step: TransposeStep): Shape | null {
+  if (shape.every((fret) => fret === null)) return null
+  const [sixth, fifth, fourth, third, second, first] = shape.map((fret) => fret === null ? null : fret + step)
+  const shifted: Shape = [sixth, fifth, fourth, third, second, first]
+  return shifted.every(isFret) ? shifted : null
 }
 
 type Quality = 'major' | 'minor' | 'dim' | 'aug' | 'sus2' | 'sus4' | 'major7' | 'minor7' |
@@ -92,7 +101,8 @@ export function formatKey(key: Key) {
   return `${(key.mode === 'major' ? MAJOR_TONICS : MINOR_TONICS)[key.tonic]} ${key.mode}`
 }
 
-function namePitch(pitch: number, key?: Key | null) {
+function namePitch(pitch: number, key?: Key | null, spelling?: AccidentalSpelling) {
+  if (spelling) return (spelling === 'flats' ? flatNames : sharpNames)[pitch]
   if (!key) return sharpNames[pitch]
   const [tonicName] = formatKey(key).split(' ')
   const degrees = key.mode === 'major' ? majorDegrees : minorDegrees
@@ -110,21 +120,25 @@ function noteOffset(letter: string, accidental: string) {
   return naturalPitches[letter.toUpperCase()] + (accidental === '#' ? 1 : accidental === 'b' ? -1 : 0)
 }
 
-function playedNotes(shape: Shape, tuning: Tuning) {
-  return shape.flatMap((fret, string) => {
-    if (fret === null) return []
-    const note = tuning[string]
-    const octave = Number(note.slice(-1))
-    return [(octave + 1) * 12 + noteOffset(note[0], note.slice(1, -1)) + fret]
-  })
+function midiAtFret(openNote: string, fret: number) {
+  const octave = Number(openNote.slice(-1))
+  return (octave + 1) * 12 + noteOffset(openNote[0], openNote.slice(1, -1)) + fret
 }
 
-export function soundingNotes(shape: Shape, key?: Key | null, tuning = STANDARD_TUNING) {
-  return playedNotes(shape, tuning).map((midi) => namePitch(pitchClass(midi), key))
+export function midiNotes(shape: Shape, tuning = STANDARD_TUNING) {
+  return shape.flatMap((fret, string) => fret === null ? [] : [midiAtFret(tuning[string], fret)])
 }
 
-export function detectChords(shape: Shape, key?: Key | null, tuning = STANDARD_TUNING) {
-  const notes = playedNotes(shape, tuning)
+export function noteAtFret(openNote: string, fret: number, key: Key | null, spelling?: AccidentalSpelling) {
+  return namePitch(pitchClass(midiAtFret(openNote, fret)), key, spelling)
+}
+
+export function soundingNotes(shape: Shape, key?: Key | null, tuning = STANDARD_TUNING, spelling?: AccidentalSpelling) {
+  return midiNotes(shape, tuning).map((midi) => namePitch(pitchClass(midi), key, spelling))
+}
+
+export function detectChords(shape: Shape, key?: Key | null, tuning = STANDARD_TUNING, spelling?: AccidentalSpelling) {
+  const notes = midiNotes(shape, tuning)
   if (notes.length < 3) return []
   const pitches = new Set(notes.map(pitchClass))
   const bass = pitchClass(Math.min(...notes))
@@ -133,8 +147,8 @@ export function detectChords(shape: Shape, key?: Key | null, tuning = STANDARD_T
     .filter(({ intervals }) => pitches.size === intervals.length &&
       intervals.every((interval) => pitches.has(pitchClass(root + interval))))
     .map(({ suffix }) => {
-      const inversion = bass === root ? '' : `/${namePitch(bass, key)}`
-      return `${namePitch(root, key)}${suffix}${inversion}`
+      const inversion = bass === root ? '' : `/${namePitch(bass, key, spelling)}`
+      return `${namePitch(root, key, spelling)}${suffix}${inversion}`
     }))
 }
 
@@ -150,7 +164,27 @@ export function parseChord(name: string) {
   const root = pitchClass(noteOffset(letter, accidental))
   const bass = bassLetter ? pitchClass(noteOffset(bassLetter, bassAccidental)) : root
   if (!type.intervals.includes(pitchClass(bass - root))) return null
-  return { root, quality: type.quality }
+  return { root, bass, quality: type.quality }
+}
+
+export function matchingChordSuggestion(suggestions: string[], name: string, shift: TransposeStep | 0 = 0) {
+  const chord = parseChord(name)
+  if (!chord) return null
+  const root = pitchClass(chord.root + shift)
+  const bass = pitchClass(chord.bass + shift)
+  return suggestions.find((suggestion) => {
+    const candidate = parseChord(suggestion)
+    return candidate?.root === root && candidate.bass === bass && candidate.quality === chord.quality
+  }) ?? null
+}
+
+const CHROMATIC_DEGREES = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7']
+
+export function degreeAtFret(openNote: string, fret: number, chord: NonNullable<ReturnType<typeof parseChord>>) {
+  const interval = pitchClass(midiAtFret(openNote, fret) - chord.root)
+  if (interval === 8 && chord.quality.startsWith('aug')) return '♯5'
+  if (interval === 9 && chord.quality === 'dim7') return '♭♭7'
+  return CHROMATIC_DEGREES[interval]
 }
 
 export function chordRole(name: string, key: Key | null) {

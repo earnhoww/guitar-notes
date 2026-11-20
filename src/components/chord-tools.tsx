@@ -1,9 +1,9 @@
 import { useId, useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, Guitar, Music2, Plus, RotateCcw, Trash2, X } from 'lucide-react'
-import { chordRole, compatibleKeys, detectChords, formatKey, MUTED_SHAPE, parseChord, soundingNotes } from '../lib/music'
-import type { Key, Shape, Tuning } from '../lib/music'
+import { chordRole, compatibleKeys, detectChords, formatKey, matchingChordSuggestion, MUTED_SHAPE, parseChord, soundingNotes } from '../lib/music'
+import type { Key, Shape, TransposeStep, Tuning } from '../lib/music'
 import type { Chord } from '../lib/notebook'
-import { ShapeEditor } from './shape-editor'
+import { ShapeEditor, type ShapeEditorControls } from './shape-editor'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
@@ -40,7 +40,7 @@ function ToolHeader({ editing, onClose, titleId }: { editing?: boolean; onClose:
   )
 }
 
-export function Visualiser({ musicalKey, tuning, onAdd, onClose }: {
+export function Visualiser({ musicalKey, tuning, onAdd, onClose, ...editorControls }: ShapeEditorControls & {
   musicalKey: Key | null
   tuning: Tuning
   onAdd: (name: string, shape: Shape) => void
@@ -51,21 +51,24 @@ export function Visualiser({ musicalKey, tuning, onAdd, onClose }: {
   const [valid, setValid] = useState(true)
   const [choice, setChoice] = useState<string | null>(null)
   const [manualName, setManualName] = useState<string | null>(null)
-  const notes = soundingNotes(shape, musicalKey, tuning)
-  const suggestions = detectChords(shape, musicalKey, tuning)
-  const suggested = choice && suggestions.includes(choice) ? choice : (suggestions[0] ?? '')
+  const notes = soundingNotes(shape, musicalKey, tuning, editorControls.accidentalSpelling)
+  const suggestions = detectChords(shape, musicalKey, tuning, editorControls.accidentalSpelling)
+  const suggested = (choice ? matchingChordSuggestion(suggestions, choice) : null) ?? suggestions[0] ?? ''
   const name = manualName ?? suggested
 
-  function changeShape(next: Shape) {
+  function changeShape(next: Shape, step?: TransposeStep) {
     setShape(next)
-    setChoice(null)
+    const shiftedSuggestions = step ? detectChords(next, musicalKey, tuning, editorControls.accidentalSpelling) : []
+    setChoice(step ? matchingChordSuggestion(shiftedSuggestions, name, step) : null)
+    if (shiftedSuggestions.length && manualName && parseChord(manualName)) setManualName(null)
   }
 
   return (
     <section className="tool-panel" aria-labelledby={id}>
       <ToolHeader onClose={onClose} titleId={id} />
       <div className="tool-body">
-        <ShapeEditor shape={shape} tuning={tuning} onChange={changeShape} onValidityChange={setValid} />
+        <ShapeEditor shape={shape} tuning={tuning} musicalKey={musicalKey} chordName={name}
+          onChange={changeShape} onValidityChange={setValid} {...editorControls} />
         <div className="tool-details">
           <section className="analysis-section" aria-label="Chord analysis">
             <div className="field-heading">
@@ -106,7 +109,11 @@ export function Visualiser({ musicalKey, tuning, onAdd, onClose }: {
   )
 }
 
-export function ChordEditor({ chord, index, count, musicalKey, tuning, onChange, onClose, onDuplicate, onMove, onRemove }: {
+const UNNAMED_CHORD = 'Unnamed chord'
+
+export function ChordEditor({
+  chord, index, count, musicalKey, tuning, onChange, onClose, onDuplicate, onMove, onRemove, ...editorControls
+}: ShapeEditorControls & {
   chord: Chord
   index: number
   count: number
@@ -124,11 +131,22 @@ export function ChordEditor({ chord, index, count, musicalKey, tuning, onChange,
   const automatic = chordRole(chord.name, musicalKey)
   const invalidName = nameDraft !== null && !nameDraft.trim()
 
+  function changeShape(shape: Shape, step?: TransposeStep) {
+    if (shape.every((fret, string) => fret === chord.shape[string])) return
+    const suggestions = detectChords(shape, musicalKey, tuning, editorControls.accidentalSpelling)
+    const match = matchingChordSuggestion(suggestions, chord.name, step)
+    const name = match && !step ? chord.name :
+      (match ?? suggestions[0] ?? (parseChord(chord.name) ? UNNAMED_CHORD : chord.name))
+    setNameDraft(null)
+    onChange({ shape, name })
+  }
+
   return (
     <section className="tool-panel" aria-labelledby={id}>
       <ToolHeader editing onClose={onClose} titleId={id} />
       <div className="tool-body">
-        <ShapeEditor shape={chord.shape} tuning={tuning} onChange={(shape) => onChange({ shape })} />
+        <ShapeEditor shape={chord.shape} tuning={tuning} musicalKey={musicalKey} chordName={chord.name}
+          onChange={changeShape} {...editorControls} />
         <div className="tool-details">
           <div className="editor-position">Chord {index + 1} of {count}</div>
           <label className="stacked-field">
@@ -142,6 +160,7 @@ export function ChordEditor({ chord, index, count, musicalKey, tuning, onChange,
               }} />
           </label>
           {invalidName && <p id={`${id}-name-error`} className="field-error">Enter a name for this chord.</p>}
+          {chord.name === UNNAMED_CHORD && <p className="field-hint">Enter a name for this shape.</p>}
           <div className="analysis-section">
             <div className="field-heading">
               <label htmlFor={`${id}-role`}>Manual role</label>

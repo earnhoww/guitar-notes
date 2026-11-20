@@ -1,25 +1,49 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { BookOpen, Check, ChevronRight, Download, FileMusic, Guitar, HardDrive, Plus, Upload } from 'lucide-react'
+import { Check, ChevronRight, Download, FileMusic, Guitar, HardDrive, PanelLeftClose, PanelLeftOpen, Plus, Upload } from 'lucide-react'
 import { IdeaWorkspace } from './components/idea-workspace'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog'
 import { Input } from './components/ui/input'
-import { formatKey } from './lib/music'
+import { formatKey, type AccidentalSpelling } from './lib/music'
 import { EXAMPLE, mergeIdeas, newIdea, readNotebook, type Idea } from './lib/notebook'
+import { useChordPlayback } from './lib/use-chord-playback'
 import { useNotebook } from './lib/use-notebook'
 
 type DialogMode = 'create' | 'rename' | 'delete'
+const SIDEBAR_PREFERENCE = 'guitar-notes:sidebar-collapsed'
+
+function readSidebarOpen() {
+  try {
+    return localStorage.getItem(SIDEBAR_PREFERENCE) !== 'true'
+  } catch {
+    return true
+  }
+}
 
 export function App() {
   const { notebook, ideas, issue, showExample, save } = useNotebook()
+  const playback = useChordPlayback()
+  const [sidebarOpen, setSidebarOpen] = useState(readSidebarOpen)
+  const [accidentalSpelling, setAccidentalSpelling] = useState<AccidentalSpelling>('sharps')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [dialog, setDialog] = useState<DialogMode | null>(null)
   const [title, setTitle] = useState('')
   const [backupResult, setBackupResult] = useState<{ text: string; error?: boolean } | null>(null)
   const importInput = useRef<HTMLInputElement>(null)
   const newButton = useRef<HTMLButtonElement>(null)
+  const sidebarToggle = useRef<HTMLButtonElement>(null)
   const dialogTrigger = useRef<HTMLElement | null>(null)
   const selected = ideas.find((idea) => idea.id === selectedId) ?? ideas[0]
+  const sidebarAction = sidebarOpen ? 'Collapse notebook sidebar' : 'Expand notebook sidebar'
+
+  function toggleSidebar() {
+    setSidebarOpen(!sidebarOpen)
+    try {
+      localStorage.setItem(SIDEBAR_PREFERENCE, String(sidebarOpen))
+    } catch {
+      // The sidebar can still be toggled for the current session.
+    }
+  }
 
   function updateIdea(id: string, change: (idea: Idea) => Idea) {
     save(({ notebook: current, showExample: sample }) => ({
@@ -88,9 +112,9 @@ export function App() {
   }
 
   return (
-    <div className="notebook-app">
+    <div className="notebook-app" data-sidebar-open={sidebarOpen}>
       <a className="skip-link" href="#workspace">Skip to workspace</a>
-      <aside className="sidebar" aria-label="Notebook sidebar">
+      <aside id="notebook-sidebar" className="sidebar" aria-label="Notebook sidebar" hidden={!sidebarOpen}>
         <div className="brand">
           <span className="brand-mark"><Guitar size={24} strokeWidth={1.8} aria-hidden="true" /></span>
           <span className="brand-name">Guitar Notes</span>
@@ -125,9 +149,16 @@ export function App() {
 
       <div className="main-area">
         <div className="topbar">
-          <div className="breadcrumb">
-            <BookOpen size={17} aria-hidden="true" /><span>Notebook</span>
-            {selected && <><ChevronRight size={14} aria-hidden="true" /><span className="current-crumb">{selected.title}</span></>}
+          <div className="topbar-location">
+            <Button ref={sidebarToggle} type="button" variant="ghost" size="icon-sm" className="sidebar-toggle"
+              aria-controls="notebook-sidebar" aria-expanded={sidebarOpen} aria-label={sidebarAction} title={sidebarAction}
+              onClick={toggleSidebar}>
+              {sidebarOpen ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
+            </Button>
+            <div className="breadcrumb">
+              <span>Notebook</span>
+              {selected && <><ChevronRight size={14} aria-hidden="true" /><span className="current-crumb">{selected.title}</span></>}
+            </div>
           </div>
           <div className="topbar-status">
             <span className="save-status" data-error={Boolean(issue)} role={issue ? 'alert' : 'status'}>
@@ -139,6 +170,7 @@ export function App() {
         </div>
         {selected ? (
           <IdeaWorkspace key={selected.id} idea={selected} onChange={(change) => updateIdea(selected.id, change)}
+            accidentalSpelling={accidentalSpelling} onAccidentalSpellingChange={setAccidentalSpelling} playback={playback}
             onRename={() => showDialog('rename')} onDelete={() => showDialog('delete')} />
         ) : (
           <main className="empty-workspace" id="workspace" tabIndex={-1}>
@@ -155,7 +187,8 @@ export function App() {
           event.preventDefault()
           const trigger = dialogTrigger.current
           if (trigger?.isConnected) trigger.focus()
-          else newButton.current?.focus()
+          else if (sidebarOpen) newButton.current?.focus()
+          else sidebarToggle.current?.focus()
         }}>
           <form onSubmit={submitIdea}>
             <DialogHeader>

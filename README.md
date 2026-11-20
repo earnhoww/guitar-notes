@@ -29,6 +29,10 @@ Use **Tuning** to select a preset or enter six open-string notes with octaves, f
 
 Choose a suggested chord or enter your own name, then add it to the progression. Select a progression card to edit, duplicate, remove, or move it. A manual role takes priority until you reset it. The example becomes part of your notebook when you edit it.
 
+Use **Transpose −1 / +1** to move the current shape by one semitone within frets 0–24. The chord editor updates the name when it recognises the edited shape. Use **Marker labels** to view fret numbers, chord degrees, or note names. The sidebar toggle beside **Notebook** gives the fretboard more room.
+
+Use **♯ / ♭** to choose how notes and chord suggestions are spelled. Sharps are selected by default. Use **Play chord** to hear the current fingering through the built-in synth.
+
 Ideas autosave in the current browser profile and site address. Use **Export JSON** and **Import JSON** to back up or move ideas between browsers. Import adds to the existing notebook and assigns fresh IDs when needed. Version 1 notebooks and backups load in standard tuning.
 
 Each idea supports one progression and 24 frets. For minor keys, automatic roles cover natural minor plus major V and dominant V7.
