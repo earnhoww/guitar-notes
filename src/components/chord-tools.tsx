@@ -1,0 +1,172 @@
+import { useId, useState } from 'react'
+import { ChevronLeft, ChevronRight, Copy, Guitar, Music2, Plus, RotateCcw, Trash2, X } from 'lucide-react'
+import { chordRole, compatibleKeys, detectChords, formatKey, MUTED_SHAPE, parseChord, soundingNotes } from '../lib/music'
+import type { Key, Shape } from '../lib/music'
+import type { Chord } from '../lib/notebook'
+import { ShapeEditor } from './shape-editor'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
+
+function Harmony({ name, musicalKey }: { name: string; musicalKey: Key | null }) {
+  const role = chordRole(name, musicalKey)
+  const contexts = !musicalKey && name ? compatibleKeys(name) : []
+
+  return (
+    <div className="harmony" aria-live="polite">
+      <span className="field-label">{musicalKey ? 'Harmonic role' : 'Compatible keys'}</span>
+      {role && musicalKey && <span className="harmony-result"><span className="role-chip">{role}</span> in {formatKey(musicalKey)}</span>}
+      {contexts.length > 0 && (
+        <ul className="compatible-keys">
+          {contexts.map(({ key, role }) => (
+            <li key={formatKey(key)}><span>{formatKey(key)}</span><span className="role-chip">{role}</span></li>
+          ))}
+        </ul>
+      )}
+      {!role && contexts.length === 0 && (
+        <p className="field-hint">{!parseChord(name) ? 'A supported chord name is needed to analyse the harmony.' :
+          musicalKey ? `Outside the supported roles for ${formatKey(musicalKey)}.` : 'No matching roles in the supported keys.'}</p>
+      )}
+    </div>
+  )
+}
+
+function ToolHeader({ editing, onClose, titleId }: { editing?: boolean; onClose: () => void; titleId: string }) {
+  return (
+    <header className="tool-header">
+      <span className="tool-icon"><Guitar size={20} aria-hidden="true" /></span>
+      <div>
+        <h2 id={titleId} tabIndex={-1} data-tool-title>{editing ? 'Edit chord' : 'Fretboard visualiser'}</h2>
+        <p>{editing ? 'Refine the shape and its role.' : 'Draw a shape to find its chord.'}</p>
+      </div>
+      <Button variant="ghost" size="icon-sm" className="close-tool" onClick={onClose} aria-label={editing ? 'Close chord editor' : 'Close visualiser'}><X /></Button>
+    </header>
+  )
+}
+
+export function Visualiser({ musicalKey, onAdd, onClose }: {
+  musicalKey: Key | null
+  onAdd: (name: string, shape: Shape) => void
+  onClose: () => void
+}) {
+  const id = useId()
+  const [shape, setShape] = useState<Shape>(MUTED_SHAPE)
+  const [valid, setValid] = useState(true)
+  const [choice, setChoice] = useState<string | null>(null)
+  const [manualName, setManualName] = useState<string | null>(null)
+  const notes = soundingNotes(shape, musicalKey)
+  const suggestions = detectChords(shape, musicalKey)
+  const suggested = choice && suggestions.includes(choice) ? choice : (suggestions[0] ?? '')
+  const name = manualName ?? suggested
+
+  function changeShape(next: Shape) {
+    setShape(next)
+    setChoice(null)
+  }
+
+  return (
+    <aside className="tool-panel" aria-labelledby={id}>
+      <ToolHeader onClose={onClose} titleId={id} />
+      <div>
+        <div className="tool-body">
+          <ShapeEditor shape={shape} onChange={changeShape} onValidityChange={setValid} />
+          <section className="analysis-section" aria-label="Chord analysis">
+            <div className="field-heading">
+              <span className="field-label">Sounding notes</span>
+              {notes.length > 0 && <span className="analysis-count">{notes.length} {notes.length === 1 ? 'string' : 'strings'}</span>}
+            </div>
+            {notes.length ? (
+              <ul className="note-list" aria-label="Notes from low E to high E">{notes.map((note, index) => <li key={index}>{note}</li>)}</ul>
+            ) : <p className="note-placeholder"><Music2 size={15} aria-hidden="true" /> Pick a fret or open string to see its note.</p>}
+            {suggestions.length > 0 && (
+              <div className="suggestions">
+                <span className="field-label">Chord suggestions</span>
+                <div className="suggestion-options">
+                  {suggestions.map((suggestion) => (
+                    <Button key={suggestion} type="button" variant="outline" size="sm" aria-pressed={name === suggestion}
+                      onClick={() => { setManualName(null); setChoice(suggestion) }}>{suggestion}</Button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {notes.length > 0 && suggestions.length === 0 && (
+              <p className="field-hint">No supported chord matches this shape. You can enter a name below.</p>
+            )}
+            <label className="stacked-field" htmlFor={`${id}-name`}>
+              <span>Chord name</span>
+              <Input id={`${id}-name`} value={name} placeholder="Enter a chord name" autoComplete="off" spellCheck={false}
+                onChange={(event) => setManualName(event.target.value)} />
+            </label>
+            {name.trim() && <Harmony name={name} musicalKey={musicalKey} />}
+          </section>
+        </div>
+        <footer className="tool-footer">
+          <Button type="button" disabled={!valid || notes.length === 0 || !name.trim()}
+            onClick={() => onAdd(name.trim(), shape)}><Plus /> Add to progression</Button>
+        </footer>
+      </div>
+    </aside>
+  )
+}
+
+export function ChordEditor({ chord, index, count, musicalKey, onChange, onClose, onDuplicate, onMove, onRemove }: {
+  chord: Chord
+  index: number
+  count: number
+  musicalKey: Key | null
+  onChange: (change: Partial<Pick<Chord, 'name' | 'shape' | 'manualRole'>>) => void
+  onClose: () => void
+  onDuplicate: () => void
+  onMove: (offset: number) => void
+  onRemove: () => void
+}) {
+  const id = useId()
+  const [nameDraft, setNameDraft] = useState<string | null>(null)
+  const [roleDraft, setRoleDraft] = useState<string | null>(null)
+  const automatic = chordRole(chord.name, musicalKey)
+  const invalidName = nameDraft !== null && !nameDraft.trim()
+
+  return (
+    <aside className="tool-panel" aria-labelledby={id}>
+      <ToolHeader editing onClose={onClose} titleId={id} />
+      <div className="tool-body">
+        <div className="editor-position">Chord {index + 1} of {count}</div>
+        <label className="stacked-field chord-name-field">
+          <span>Chord name</span>
+          <Input value={nameDraft ?? chord.name} aria-invalid={invalidName || undefined}
+            aria-describedby={invalidName ? `${id}-name-error` : undefined} onBlur={() => { if (!invalidName) setNameDraft(null) }}
+            autoComplete="off" spellCheck={false} onChange={(event) => {
+              const name = event.target.value
+              setNameDraft(name)
+              if (name.trim()) onChange({ name: name.trim() })
+            }} />
+        </label>
+        {invalidName && <p id={`${id}-name-error`} className="field-error">Enter a name for this chord.</p>}
+        <ShapeEditor shape={chord.shape} onChange={(shape) => onChange({ shape })} />
+        <div className="analysis-section">
+          <div className="field-heading">
+            <label htmlFor={`${id}-role`}>Manual role</label>
+            <Button variant="ghost" size="sm" className="clear-shape" disabled={chord.manualRole === null}
+              onClick={() => { setRoleDraft(null); onChange({ manualRole: null }) }}><RotateCcw /> Reset</Button>
+          </div>
+          <Input id={`${id}-role`} value={roleDraft ?? chord.manualRole ?? ''} placeholder="e.g. iv (borrowed)"
+            autoComplete="off" onBlur={() => setRoleDraft(null)} onChange={(event) => {
+              const role = event.target.value
+              setRoleDraft(role)
+              onChange({ manualRole: role.trim() || null })
+            }} />
+          <p className="field-hint">{automatic ? `Automatic role: ${automatic}` :
+            musicalKey ? 'No automatic role in this key.' : 'Set a key to get an automatic role.'}</p>
+        </div>
+      </div>
+      <footer className="tool-footer chord-actions">
+        <Button variant="outline" size="icon" aria-label="Move chord earlier" title="Move chord earlier"
+          disabled={index === 0} onClick={() => onMove(-1)}><ChevronLeft /></Button>
+        <Button variant="outline" size="icon" aria-label="Move chord later" title="Move chord later"
+          disabled={index === count - 1} onClick={() => onMove(1)}><ChevronRight /></Button>
+        <Button variant="outline" onClick={onDuplicate}><Copy /> Duplicate</Button>
+        <Button variant="ghost" size="icon" className="remove-chord" aria-label="Remove chord" title="Remove chord"
+          onClick={onRemove}><Trash2 /></Button>
+      </footer>
+    </aside>
+  )
+}

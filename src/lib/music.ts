@@ -1,0 +1,164 @@
+export type Fret = number | null
+export type Shape = [Fret, Fret, Fret, Fret, Fret, Fret]
+export type Key = { tonic: number; mode: 'major' | 'minor' }
+
+export const MAX_FRET = 24
+export const MUTED_SHAPE: Shape = [null, null, null, null, null, null]
+export const STRINGS = [
+  { label: 'E', octave: 2, midi: 40 },
+  { label: 'A', octave: 2, midi: 45 },
+  { label: 'D', octave: 3, midi: 50 },
+  { label: 'G', octave: 3, midi: 55 },
+  { label: 'B', octave: 3, midi: 59 },
+  { label: 'E', octave: 4, midi: 64 },
+] as const
+
+const sharpNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+const flatNames = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
+export const MAJOR_TONICS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
+export const MINOR_TONICS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B']
+const naturalPitches: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+const letters = Object.keys(naturalPitches)
+const pitchClass = (midi: number) => ((midi % 12) + 12) % 12
+
+export function isFret(fret: unknown): fret is Fret {
+  return fret === null || (typeof fret === 'number' && Number.isInteger(fret) && fret >= 0 && fret <= MAX_FRET)
+}
+
+export function parseShape(value: string): Shape | null {
+  const input = value.trim().toLowerCase()
+  const tokens = /\s/.test(input) ? input.split(/\s+/) : [...input]
+  if (tokens.length !== STRINGS.length || tokens.some((token) => !/^(x|\d{1,2})$/.test(token))) return null
+  const frets = tokens.map((token) => token === 'x' ? null : Number(token))
+  return frets.every(isFret) ? frets as Shape : null
+}
+
+export function formatShape(shape: Shape) {
+  return shape.map((fret) => fret ?? 'x').join(shape.some((fret) => (fret ?? 0) > 9) ? ' ' : '')
+}
+
+type Quality = 'major' | 'minor' | 'dim' | 'aug' | 'sus2' | 'sus4' | 'major7' | 'minor7' |
+  'dominant7' | 'halfDim7' | 'dim7' | 'minorMajor7' | 'aug7' | 'augMajor7' | 'major6'
+
+const qualities: { quality: Quality; suffix: string; intervals: number[]; aliases: string[] }[] = [
+  { quality: 'major', suffix: '', intervals: [0, 4, 7], aliases: ['maj', 'M'] },
+  { quality: 'minor', suffix: 'm', intervals: [0, 3, 7], aliases: ['min', '-'] },
+  { quality: 'dim', suffix: 'dim', intervals: [0, 3, 6], aliases: ['°', 'o'] },
+  { quality: 'aug', suffix: 'aug', intervals: [0, 4, 8], aliases: ['+'] },
+  { quality: 'sus2', suffix: 'sus2', intervals: [0, 2, 7], aliases: [] },
+  { quality: 'sus4', suffix: 'sus4', intervals: [0, 5, 7], aliases: ['sus'] },
+  { quality: 'major7', suffix: 'maj7', intervals: [0, 4, 7, 11], aliases: ['M7', 'Δ', 'Δ7'] },
+  { quality: 'minor7', suffix: 'm7', intervals: [0, 3, 7, 10], aliases: ['min7', '-7'] },
+  { quality: 'dominant7', suffix: '7', intervals: [0, 4, 7, 10], aliases: ['dom7'] },
+  { quality: 'halfDim7', suffix: 'm7b5', intervals: [0, 3, 6, 10], aliases: ['ø', 'ø7', 'min7b5'] },
+  { quality: 'dim7', suffix: 'dim7', intervals: [0, 3, 6, 9], aliases: ['°7', 'o7'] },
+  { quality: 'minorMajor7', suffix: 'mMaj7', intervals: [0, 3, 7, 11], aliases: ['m(maj7)', 'mM7', 'minmaj7'] },
+  { quality: 'aug7', suffix: 'aug7', intervals: [0, 4, 8, 10], aliases: ['+7', '7#5'] },
+  { quality: 'augMajor7', suffix: 'augMaj7', intervals: [0, 4, 8, 11], aliases: ['maj7#5', '+maj7'] },
+  { quality: 'major6', suffix: '6', intervals: [0, 4, 7, 9], aliases: ['maj6', 'M6'] },
+]
+
+const majorDegrees = [
+  [0, 'major', 'I', 'major7', 'Imaj7'],
+  [2, 'minor', 'ii', 'minor7', 'ii7'],
+  [4, 'minor', 'iii', 'minor7', 'iii7'],
+  [5, 'major', 'IV', 'major7', 'IVmaj7'],
+  [7, 'major', 'V', 'dominant7', 'V7'],
+  [9, 'minor', 'vi', 'minor7', 'vi7'],
+  [11, 'dim', 'vii°', 'halfDim7', 'viiø7'],
+] as const
+
+const minorDegrees = [
+  [0, 'minor', 'i', 'minor7', 'i7'],
+  [2, 'dim', 'ii°', 'halfDim7', 'iiø7'],
+  [3, 'major', 'III', 'major7', 'IIImaj7'],
+  [5, 'minor', 'iv', 'minor7', 'iv7'],
+  [7, 'minor', 'v', 'minor7', 'v7'],
+  [8, 'major', 'VI', 'major7', 'VImaj7'],
+  [10, 'major', 'VII', 'dominant7', 'VII7'],
+] as const
+
+export const KEYS: Key[] = (['major', 'minor'] as const).flatMap((mode) =>
+  MAJOR_TONICS.map((_, tonic) => ({ tonic, mode })),
+)
+
+export function formatKey(key: Key) {
+  return `${(key.mode === 'major' ? MAJOR_TONICS : MINOR_TONICS)[key.tonic]} ${key.mode}`
+}
+
+function namePitch(pitch: number, key?: Key | null) {
+  if (!key) return sharpNames[pitch]
+  const [tonicName] = formatKey(key).split(' ')
+  const degrees = key.mode === 'major' ? majorDegrees : minorDegrees
+  const degree = degrees.findIndex(([interval]) => pitchClass(key.tonic + interval) === pitch)
+  if (degree < 0) {
+    const preferFlats = tonicName.includes('b') || (key.mode === 'major' ? tonicName === 'F' : ['C', 'D', 'F', 'G'].includes(tonicName))
+    return (preferFlats ? flatNames : sharpNames)[pitch]
+  }
+  const letter = letters[(letters.indexOf(tonicName[0]) + degree) % letters.length]
+  const accidental = pitchClass(pitch - naturalPitches[letter])
+  return letter + (accidental === 1 ? '#' : accidental === 11 ? 'b' : '')
+}
+
+function playedNotes(shape: Shape) {
+  return shape.flatMap((fret, string) => fret === null ? [] : [STRINGS[string].midi + fret])
+}
+
+export function soundingNotes(shape: Shape, key?: Key | null) {
+  return playedNotes(shape).map((midi) => namePitch(pitchClass(midi), key))
+}
+
+export function detectChords(shape: Shape, key?: Key | null) {
+  const notes = playedNotes(shape)
+  if (notes.length < 3) return []
+  const pitches = new Set(notes.map(pitchClass))
+  const bass = pitchClass(Math.min(...notes))
+  const roots = [bass, ...[...pitches].filter((pitch) => pitch !== bass)]
+  return roots.flatMap((root) => qualities
+    .filter(({ intervals }) => pitches.size === intervals.length &&
+      intervals.every((interval) => pitches.has(pitchClass(root + interval))))
+    .map(({ suffix }) => {
+      const inversion = bass === root ? '' : `/${namePitch(bass, key)}`
+      return `${namePitch(root, key)}${suffix}${inversion}`
+    }))
+}
+
+function parsePitch(letter: string, accidental: string) {
+  return pitchClass(naturalPitches[letter.toUpperCase()] + (accidental === '#' ? 1 : accidental === 'b' ? -1 : 0))
+}
+
+export function parseChord(name: string) {
+  const match = /^([A-Ga-g])([#b]?)([^/]*)(?:\/([A-Ga-g])([#b]?))?$/.exec(
+    name.trim().replaceAll('♯', '#').replaceAll('♭', 'b').replace(/\s+/g, ''),
+  )
+  if (!match) return null
+  const [, letter, accidental, suffix, bassLetter, bassAccidental] = match
+  const type = qualities.find((entry) => entry.suffix === suffix || entry.aliases.includes(suffix)) ??
+    qualities.find((entry) => entry.suffix.toLowerCase() === suffix.toLowerCase())
+  if (!type) return null
+  const root = parsePitch(letter, accidental)
+  const bass = bassLetter ? parsePitch(bassLetter, bassAccidental) : root
+  if (!type.intervals.includes(pitchClass(bass - root))) return null
+  return { root, quality: type.quality }
+}
+
+export function chordRole(name: string, key: Key | null) {
+  const chord = parseChord(name)
+  if (!key || !chord) return null
+  const degree = pitchClass(chord.root - key.tonic)
+  if (key.mode === 'minor' && degree === 7) {
+    if (chord.quality === 'major') return 'V'
+    if (chord.quality === 'dominant7') return 'V7'
+  }
+  const match = (key.mode === 'major' ? majorDegrees : minorDegrees).find(([interval]) => interval === degree)
+  if (match?.[1] === chord.quality) return match[2]
+  if (match?.[3] === chord.quality) return match[4]
+  return null
+}
+
+export function compatibleKeys(name: string) {
+  return KEYS.flatMap((key) => {
+    const role = chordRole(name, key)
+    return role ? [{ key, role }] : []
+  })
+}
