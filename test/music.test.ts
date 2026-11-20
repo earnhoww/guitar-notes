@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  analyzeHarmony, borrowedChords, chordRole, compatibleKeys, degreeAtFret, detectChords, diatonicChords, formatKey, formatShape, KEYS,
-  matchingChordSuggestion, midiNotes, MUTED_SHAPE, noteAtFret, parseChord, parseShape, parseTuning, soundingNotes, transposeShape,
+  analyzeHarmony, borrowedChords, chordRole, chordVariations, compatibleKeys, degreeAtFret, detectChords, diatonicChords,
+  formatKey, formatShape, KEYS, matchingChordSuggestion, midiNotes, minorDominantChords, MUTED_SHAPE, noteAtFret,
+  parseChord, parseShape, parseTuning, soundingNotes, transposeShape,
 } from '../src/lib/music.ts'
 
 test('compact and high-fret shapes preserve the six low-to-high positions', () => {
@@ -187,6 +188,7 @@ test('diatonic suggestions follow the selected scale and agree with the analysis
   const a = { tonic: 9, mode: 'minor' } as const
   const db = { tonic: 1, mode: 'major' } as const
   assert.deepEqual(diatonicChords(c, 'triads').map(({ name }) => name), ['C', 'Dm', 'Em', 'F', 'G', 'Am', 'Bdim'])
+  assert.deepEqual(diatonicChords(c, 'sevenths').map(({ name }) => name), ['Cmaj7', 'Dm7', 'Em7', 'Fmaj7', 'G7', 'Am7', 'Bm7b5'])
   assert.deepEqual(diatonicChords(a, 'sevenths').map(({ name }) => name), ['Am7', 'Bm7b5', 'Cmaj7', 'Dm7', 'Em7', 'Fmaj7', 'G7'])
   assert.deepEqual(diatonicChords(db, 'triads').map(({ name }) => name), ['Db', 'Ebm', 'Fm', 'Gb', 'Ab', 'Bbm', 'Cdim'])
   const extensions = diatonicChords(c, 'extensions')
@@ -194,13 +196,36 @@ test('diatonic suggestions follow the selected scale and agree with the analysis
   assert.ok(extensions.some(({ name, role }) => name === 'Fmaj13#11' && role === 'IVmaj13♯11'))
   assert.ok(!extensions.some(({ name }) => name === 'Fmaj13'))
   assert.ok(!diatonicChords(a, 'extensions').some(({ name }) => name === 'E7b9'))
+  assert.ok(diatonicChords(c, 'suspended').some(({ name, role }) => name === 'G9sus4' && role === 'V9sus4'))
+  assert.ok(!diatonicChords(c, 'suspended').some(({ name }) => name === 'Fsus4'))
+  assert.ok(diatonicChords(c, 'added').some(({ name, role }) => name === 'Cadd9' && role === 'Iadd9'))
+  assert.deepEqual(minorDominantChords(a, 'sevenths'), [{ name: 'E7', role: 'V7' }])
+  assert.ok(minorDominantChords(a, 'altered').some(({ name, role }) => name === 'E7b9' && role === 'V7♭9'))
   for (const key of KEYS) {
-    for (const family of ['triads', 'sevenths', 'extensions'] as const) {
-      for (const { name, role } of diatonicChords(key, family)) {
+    for (const family of ['triads', 'sevenths', 'suspended', 'added', 'extensions', 'altered'] as const) {
+      for (const { name, role } of [...diatonicChords(key, family), ...minorDominantChords(key, family)]) {
         assert.equal(chordRole(name, key), role, `${name} in ${formatKey(key)}`)
       }
     }
   }
+})
+
+test('chord variations follow the selected key or borrowed scale and retain compatible slash basses', () => {
+  const c = { tonic: 0, mode: 'major' } as const
+  const dominant = chordVariations('G', c)
+  assert.ok(dominant.some(({ name, role }) => name === 'G7' && role === 'V7'))
+  assert.ok(dominant.some(({ name, role }) => name === 'G9' && role === 'V9'))
+  assert.ok(!dominant.some(({ name }) => name === 'Gmaj7' || name === 'Gmaj9'))
+  const inverted = chordVariations('C/E', c)
+  assert.ok(inverted.some(({ name, role }) => name === 'Cmaj9/E' && role === 'Imaj9'))
+  assert.ok(inverted.some(({ name }) => name === 'Csus4'))
+  assert.ok(chordVariations('G', null).some(({ name, role }) => name === 'Gmaj9' && role === null))
+
+  const borrowed = borrowedChords(c)
+  assert.ok(borrowed.some(({ name, family, sources }) => name === 'Fm9' && family === 'extensions' && sources.includes('C minor')))
+  const modalVariations = chordVariations('Fm', c, 'C minor')
+  assert.ok(modalVariations.some(({ name, role }) => name === 'Fm9' && role === 'iv9'))
+  assert.ok(!modalVariations.some(({ name }) => name === 'Fmaj7'))
 })
 
 test('extended chords receive diatonic, borrowed, and secondary roles', () => {

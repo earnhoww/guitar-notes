@@ -52,12 +52,13 @@ function ToolHeader({ editing, onClose, titleId }: { editing?: boolean; onClose:
   )
 }
 
-export function Visualiser({ musicalKey, tuning, initialVoicing, onAdd, onClose, ...editorControls }: ShapeEditorControls & {
+export function Visualiser({ musicalKey, tuning, initialVoicing, onAdd, onClose, onFindVoicings, ...editorControls }: ShapeEditorControls & {
   musicalKey: Key | null
   tuning: Tuning
   initialVoicing?: VoicingDraft
   onAdd: (name: string, shape: Shape) => void
   onClose: () => void
+  onFindVoicings: (name: string, trigger: HTMLButtonElement) => void
 }) {
   const id = useId()
   const [shape, setShape] = useState<Shape>(initialVoicing?.shape ?? MUTED_SHAPE)
@@ -66,7 +67,8 @@ export function Visualiser({ musicalKey, tuning, initialVoicing, onAdd, onClose,
   const [manualName, setManualName] = useState<string | null>(null)
   const notes = soundingNotes(shape, musicalKey, tuning, editorControls.accidentalSpelling)
   const suggestions = detectChords(shape, musicalKey, tuning, editorControls.accidentalSpelling)
-  const suggested = (choice ? matchingChordSuggestion(suggestions, choice) : null) ?? suggestions[0] ?? ''
+  const matchingChoice = choice ? matchingChordSuggestion(suggestions, choice) : null
+  const suggested = matchingChoice && choice === initialVoicing?.name ? initialVoicing.name : matchingChoice ?? suggestions[0] ?? ''
   const name = manualName ?? suggested
 
   function changeShape(next: Shape, step?: TransposeStep) {
@@ -96,7 +98,8 @@ export function Visualiser({ musicalKey, tuning, initialVoicing, onAdd, onClose,
                 <span className="field-label">Chord suggestions</span>
                 <div className="suggestion-options">
                   {suggestions.map((suggestion) => (
-                    <Button key={suggestion} type="button" variant="outline" size="sm" aria-pressed={name === suggestion}
+                    <Button key={suggestion} type="button" variant="outline" size="sm"
+                      aria-pressed={name === suggestion || (manualName === null && matchingChoice === suggestion)}
                       onClick={() => { setManualName(null); setChoice(suggestion) }}>{suggestion}</Button>
                   ))}
                 </div>
@@ -105,11 +108,15 @@ export function Visualiser({ musicalKey, tuning, initialVoicing, onAdd, onClose,
             {notes.length > 0 && suggestions.length === 0 && (
               <p className="field-hint">No supported chord matches this shape. You can enter a name below.</p>
             )}
-            <label className="stacked-field" htmlFor={`${id}-name`}>
-              <span>Chord name</span>
+            <div className="stacked-field">
+              <div className="field-heading">
+                <label htmlFor={`${id}-name`}>Chord name</label>
+                <Button type="button" variant="outline" size="sm" disabled={!parseChord(name)}
+                  onClick={(event) => onFindVoicings(name.trim(), event.currentTarget)}>Find voicings</Button>
+              </div>
               <Input id={`${id}-name`} value={name} placeholder="Enter a chord name" autoComplete="off" spellCheck={false}
                 onChange={(event) => setManualName(event.target.value)} />
-            </label>
+            </div>
             {name.trim() && <Harmony name={name} musicalKey={musicalKey} />}
           </section>
           <footer className="tool-footer">

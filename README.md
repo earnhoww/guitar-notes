@@ -29,11 +29,11 @@ Use **Tuning** to select a preset or enter six open-string notes with octaves, f
 
 Choose a suggested chord or enter your own name, then add it to the progression. Select a progression card to edit, duplicate, remove, or move it. A manual role takes priority until you reset it. The example becomes part of your notebook when you edit it.
 
-With a key selected, open **Diatonic chords** below the progression to browse triads, sevenths, and extensions in the major or natural minor scale. **Borrowed chords to try** lists chords by parallel source scale. The analysis also looks for secondary dominants, as in D9 → G in C major.
+With a key selected, open **Diatonic chords** below the progression and filter by chord type. In C major, **Sevenths** includes Cmaj7, Fmaj7, and G7, and **Suspended** includes Csus2 and G7sus4. Minor keys also show the harmonic-minor dominant when it fits the chosen type, such as E7 or E7♭9 in A minor. **Borrowed chords to try** uses the same filters within parallel source scales. The analysis also looks for secondary dominants, as in D9 → G in C major.
 
 Chord detection covers power chords, sixths and 6/9 chords, added notes, suspended chords, and extended and altered sevenths such as maj9, m11, 13, and 7♭9. Expanded voicings can omit some tones, such as the perfect fifth and lower extensions, to fit the guitar.
 
-Choose a diatonic or borrowed chord, or select **Find voicings** in the chord editor, to see alternate fingerings in your tuning. Select an option to preview it on the full fretboard and use **Play chord** to hear it before applying it.
+Choose a diatonic or borrowed chord, or select **Find voicings** after entering or identifying a chord in the visualiser or chord editor. Use **Chord variation** to try other qualities on the same root. The options follow the selected key or the source scale you opened from. Select a fingering to preview it on the full fretboard and use **Play chord** to hear it before applying it.
 
 Use **Transpose −1 / +1** to move the current shape by one semitone within frets 0–24. The chord editor updates the name when it recognises the edited shape. Use **Marker labels** to view fret numbers, chord degrees, or note names. The sidebar toggle beside **Notebook** gives the fretboard more room.
 
@@ -41,7 +41,7 @@ Use **♯ / ♭** to choose how notes and chord suggestions are spelled. Sharps 
 
 Ideas autosave in the current browser profile and site address. Use **Export JSON** and **Import JSON** to back up or move ideas between browsers. Import adds to the existing notebook and assigns fresh IDs when needed. Version 1 notebooks and backups load in standard tuning.
 
-Each idea supports one progression and 24 frets. For minor keys, automatic roles cover natural minor plus major V and dominant V7.
+Each idea supports one progression and 24 frets. For minor keys, automatic roles cover natural minor plus dominant chords that fit harmonic minor.
 
 ## Checks
 

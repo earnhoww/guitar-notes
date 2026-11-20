@@ -14,7 +14,7 @@ import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
 
 type Panel = { type: 'visualiser'; voicing?: VoicingDraft & { id: string } } | { type: 'chord'; id: string } | null
-type VoicingSearch = { name: string; trigger: HTMLButtonElement; chord?: Chord }
+type VoicingSearch = { name: string; trigger: HTMLButtonElement; chord?: Chord; borrowedFrom?: string }
 
 function keyValue(key: Key) {
   return `${key.mode}-${key.tonic}`
@@ -67,9 +67,9 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
     openPanel({ type: 'chord', id: chord.id })
   }
 
-  function openVoicings(name: string, trigger: HTMLButtonElement, chord?: Chord) {
+  function openVoicings(name: string, trigger: HTMLButtonElement, context?: Pick<VoicingSearch, 'chord' | 'borrowedFrom'>) {
     if (playback.playing) playback.stop()
-    setVoicingSearch({ name, trigger, chord })
+    setVoicingSearch({ name, trigger, ...context })
   }
 
   function finishVoicings(voicing?: VoicingDraft) {
@@ -159,7 +159,7 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
                 musicalKey={idea.key} nextChordName={idea.chords[chordIndex + 1]?.name}
                 tuning={idea.tuning} {...editorControls}
                 onClose={closePanel} onDuplicate={duplicateChord}
-                onFindVoicings={(trigger) => openVoicings(selectedChord.name, trigger, selectedChord)}
+                onFindVoicings={(trigger) => openVoicings(selectedChord.name, trigger, { chord: selectedChord })}
                 onMove={(offset) => {
                   const target = idea.chords[chordIndex + offset]
                   if (target) moveChord(selectedChord.id, target.id)
@@ -174,7 +174,7 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
                 }} />
             ) : <Visualiser key={visualiserVoicing?.id} initialVoicing={visualiserVoicing}
               musicalKey={idea.key} tuning={idea.tuning} {...editorControls}
-              onAdd={addChord} onClose={closePanel} />}
+              onAdd={addChord} onClose={closePanel} onFindVoicings={openVoicings} />}
           </div>
         )}
 
@@ -202,8 +202,9 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
             )}
             {idea.key && (
               <>
-                <DiatonicChordBrowser musicalKey={idea.key} onFindVoicings={openVoicings} />
-                <BorrowedChordBrowser musicalKey={idea.key} onFindVoicings={openVoicings} />
+                <DiatonicChordBrowser musicalKey={idea.key} onFindVoicings={(name, trigger) => openVoicings(name, trigger)} />
+                <BorrowedChordBrowser musicalKey={idea.key}
+                  onFindVoicings={(name, trigger, borrowedFrom) => openVoicings(name, trigger, { borrowedFrom })} />
               </>
             )}
           </section>
@@ -222,7 +223,7 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
         </div>
       </div>
       {voicingSearch && (
-        <VoicingFinder name={voicingSearch.name} currentShape={voicingSearch.chord?.shape}
+        <VoicingFinder name={voicingSearch.name} currentShape={voicingSearch.chord?.shape} borrowedFrom={voicingSearch.borrowedFrom}
           tuning={idea.tuning} musicalKey={idea.key} onFinish={finishVoicings} {...editorControls} />
       )}
     </main>

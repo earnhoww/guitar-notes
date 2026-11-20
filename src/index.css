@@ -368,8 +368,9 @@ button.chord-drag-handle:active { cursor: grabbing; }
 .compatible-keys li { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: .8125rem; }
 .chord-browser { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 .chord-browser summary { cursor: pointer; color: var(--pine); font-size: .875rem; font-weight: 700; }
-.chord-browser-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; color: var(--muted); font-size: .875rem; font-weight: 650; }
-.chord-browser-hint { margin-bottom: 7px; }
+.chord-browser-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0; }
+.chord-browser-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: .875rem; font-weight: 650; }
+.minor-dominant { display: grid; gap: 5px; margin-top: 10px; }
 .chord-browser .compatible-keys { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
 .chord-browser .compatible-keys li { padding: 0; border: 0; }
 .chord-browser .compatible-keys button { width: 100%; justify-content: space-between; }

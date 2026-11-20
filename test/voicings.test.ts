@@ -52,7 +52,7 @@ test('unrecognised chord names and impossible tuning ranges yield no suggestions
 })
 
 test('extended guitar voicings omit optional tones and round-trip through detection', () => {
-  for (const name of ['G13', 'Dm11', 'Fmaj13#11', 'C7#9', 'C6/9', 'C6/9/E']) {
+  for (const name of ['Csus2', 'G9sus4', 'Cadd9', 'Cmaj9', 'G9', 'G13', 'Dm11', 'Fmaj13#11', 'E7b9', 'C7#9', 'C6/9', 'C6/9/E']) {
     const chord = parseChord(name)!
     const allowed = chord.intervals.map((interval) => (chord.root + interval) % 12)
     const required = chord.requiredIntervals.map((interval) => (chord.root + interval) % 12)

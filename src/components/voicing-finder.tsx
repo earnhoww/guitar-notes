@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
-import { formatShape, noteAtFret, parseChord, type Key, type Shape, type Tuning } from '../lib/music'
+import { ChevronDown } from 'lucide-react'
+import { chordVariations, formatShape, noteAtFret, parseChord, type Key, type Shape, type Tuning } from '../lib/music'
 import { findVoicings, type Voicing } from '../lib/voicings'
 import { ChordDiagram } from './chord-diagram'
 import { ShapeEditor, type ShapeEditorControls } from './shape-editor'
@@ -9,27 +10,30 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 export type VoicingDraft = { name: string; shape: Shape }
 
 export function VoicingFinder({
-  name, currentShape, tuning, musicalKey, onFinish, ...editorControls
+  name, currentShape, tuning, musicalKey, borrowedFrom, onFinish, ...editorControls
 }: ShapeEditorControls & {
   name: string
   currentShape?: Shape
   tuning: Tuning
   musicalKey: Key | null
+  borrowedFrom?: string
   onFinish: (voicing?: VoicingDraft) => void
 }) {
-  const voicings = useMemo(() => findVoicings(name, tuning, currentShape), [name, tuning, currentShape])
+  const [selectedName, setSelectedName] = useState(name)
+  const variations = useMemo(() => chordVariations(name, musicalKey, borrowedFrom), [name, musicalKey, borrowedFrom])
+  const voicings = useMemo(() => findVoicings(selectedName, tuning, currentShape), [selectedName, tuning, currentShape])
   const [open, setOpen] = useState(true)
   const [selected, setSelected] = useState(0)
   const closing = useRef(false)
   const accepted = useRef<VoicingDraft | undefined>(undefined)
-  const chord = parseChord(name)
+  const chord = parseChord(selectedName)
   const preview = voicings[selected]
 
   function voicingName({ shape, bassString }: Voicing) {
     const fret = shape[bassString]
-    if (!chord || chord.slashBass || fret === null) return name
+    if (!chord || chord.slashBass || fret === null) return selectedName
     const bass = noteAtFret(tuning[bassString], fret, musicalKey, editorControls.accidentalSpelling)
-    return parseChord(bass)?.root === chord.root ? name : `${name}/${bass}`
+    return parseChord(bass)?.root === chord.root ? selectedName : `${selectedName}/${bass}`
   }
 
   function close(voicing?: VoicingDraft) {
@@ -48,11 +52,29 @@ export function VoicingFinder({
           if (closing.current) onFinish(accepted.current)
         }}>
         <DialogHeader>
-          <DialogTitle>{name} voicings</DialogTitle>
+          <DialogTitle>{selectedName} voicings</DialogTitle>
           <DialogDescription>
-            {preview ? 'Select a fingering to preview it on your fretboard.' : 'No alternate fingerings fit this chord and tuning.'}
+            {preview ? 'Select a fingering to preview it on your fretboard.' : 'No other fingerings fit this chord and tuning.'}
           </DialogDescription>
         </DialogHeader>
+        {variations.length > 0 && (
+          <label className="chord-browser-filter">
+            <span>Chord variation</span>
+            <span className="select-control">
+              <select value={selectedName} onChange={(event) => {
+                editorControls.playback.stop()
+                setSelectedName(event.target.value)
+                setSelected(0)
+              }}>
+                <option value={name}>{name}</option>
+                {variations.map(({ name, role }) => (
+                  <option key={name} value={name}>{role ? `${name} (${role})` : name}</option>
+                ))}
+              </select>
+              <ChevronDown size={15} aria-hidden="true" />
+            </span>
+          </label>
+        )}
         {preview && (
           <>
             <div className="voicing-options" role="group" aria-label="Voicings">
@@ -67,7 +89,7 @@ export function VoicingFinder({
                       editorControls.playback.stop()
                       setSelected(index)
                     }}>
-                    <span>{label === name ? position : label}</span>
+                    <span>{label === selectedName ? position : label}</span>
                     <ChordDiagram shape={voicing.shape} />
                     <span className="voicing-shape">{text}</span>
                   </Button>
