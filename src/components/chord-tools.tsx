@@ -1,20 +1,31 @@
 import { useId, useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, Guitar, Music2, Plus, RotateCcw, Trash2, X } from 'lucide-react'
-import { chordRole, compatibleKeys, detectChords, formatKey, matchingChordSuggestion, MUTED_SHAPE, parseChord, soundingNotes } from '../lib/music'
+import { analyzeHarmony, compatibleKeys, detectChords, formatKey, matchingChordSuggestion, MUTED_SHAPE, parseChord, soundingNotes } from '../lib/music'
 import type { Key, Shape, TransposeStep, Tuning } from '../lib/music'
 import type { Chord } from '../lib/notebook'
 import { ShapeEditor, type ShapeEditorControls } from './shape-editor'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
-function Harmony({ name, musicalKey }: { name: string; musicalKey: Key | null }) {
-  const role = chordRole(name, musicalKey)
+function Harmony({ name, musicalKey, nextChordName, hasManualRole }: {
+  name: string
+  musicalKey: Key | null
+  nextChordName?: string
+  hasManualRole?: boolean
+}) {
+  const roles = analyzeHarmony(name, musicalKey, nextChordName)
   const contexts = !musicalKey && name ? compatibleKeys(name) : []
 
   return (
     <div className="harmony" aria-live="polite">
-      <span className="field-label">{musicalKey ? 'Harmonic role' : 'Compatible keys'}</span>
-      {role && musicalKey && <span className="harmony-result"><span className="role-chip">{role}</span> in {formatKey(musicalKey)}</span>}
+      <span className="field-label">{musicalKey ? (hasManualRole ? 'Automatic analysis' : 'Harmonic role') : 'Compatible keys'}</span>
+      {musicalKey && roles.map((result) => (
+        <div key={`${result.kind}-${result.role}`} className="harmony-result">
+          <span className="role-chip" data-harmony={result.kind}>{result.role}</span>
+          <span>{result.kind === 'borrowed' ? `Possible borrowing from ${result.sources.join(', ')}` :
+            result.kind === 'secondary' ? `Secondary dominant resolving to ${result.target}` : `in ${formatKey(musicalKey)}`}</span>
+        </div>
+      ))}
       {contexts.length > 0 && (
         <ul className="compatible-keys">
           {contexts.map(({ key, role }) => (
@@ -22,7 +33,7 @@ function Harmony({ name, musicalKey }: { name: string; musicalKey: Key | null })
           ))}
         </ul>
       )}
-      {!role && contexts.length === 0 && (
+      {roles.length === 0 && contexts.length === 0 && (
         <p className="field-hint">{!parseChord(name) ? 'A supported chord name is needed to analyse the harmony.' :
           musicalKey ? `Outside the supported roles for ${formatKey(musicalKey)}.` : 'No matching roles in the supported keys.'}</p>
       )}
@@ -112,12 +123,13 @@ export function Visualiser({ musicalKey, tuning, onAdd, onClose, ...editorContro
 const UNNAMED_CHORD = 'Unnamed chord'
 
 export function ChordEditor({
-  chord, index, count, musicalKey, tuning, onChange, onClose, onDuplicate, onMove, onRemove, ...editorControls
+  chord, index, count, musicalKey, nextChordName, tuning, onChange, onClose, onDuplicate, onMove, onRemove, ...editorControls
 }: ShapeEditorControls & {
   chord: Chord
   index: number
   count: number
   musicalKey: Key | null
+  nextChordName?: string
   tuning: Tuning
   onChange: (change: Partial<Pick<Chord, 'name' | 'shape' | 'manualRole'>>) => void
   onClose: () => void
@@ -128,7 +140,6 @@ export function ChordEditor({
   const id = useId()
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const [roleDraft, setRoleDraft] = useState<string | null>(null)
-  const automatic = chordRole(chord.name, musicalKey)
   const invalidName = nameDraft !== null && !nameDraft.trim()
 
   function changeShape(shape: Shape, step?: TransposeStep) {
@@ -161,6 +172,7 @@ export function ChordEditor({
           </label>
           {invalidName && <p id={`${id}-name-error`} className="field-error">Enter a name for this chord.</p>}
           {chord.name === UNNAMED_CHORD && <p className="field-hint">Enter a name for this shape.</p>}
+          <Harmony name={chord.name} musicalKey={musicalKey} nextChordName={nextChordName} hasManualRole={Boolean(chord.manualRole)} />
           <div className="analysis-section">
             <div className="field-heading">
               <label htmlFor={`${id}-role`}>Manual role</label>
@@ -173,8 +185,6 @@ export function ChordEditor({
                 setRoleDraft(role)
                 onChange({ manualRole: role.trim() || null })
               }} />
-            <p className="field-hint">{automatic ? `Automatic role: ${automatic}` :
-              musicalKey ? 'No automatic role in this key.' : 'Set a key to get an automatic role.'}</p>
           </div>
           <footer className="tool-footer chord-actions">
             <Button variant="outline" size="icon" aria-label="Move chord earlier" title="Move chord earlier"

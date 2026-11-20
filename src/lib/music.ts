@@ -111,9 +111,16 @@ function namePitch(pitch: number, key?: Key | null, spelling?: AccidentalSpellin
     const preferFlats = tonicName.includes('b') || (key.mode === 'major' ? tonicName === 'F' : ['C', 'D', 'F', 'G'].includes(tonicName))
     return (preferFlats ? flatNames : sharpNames)[pitch]
   }
+  return spellScaleDegree(tonicName, degree, pitch) ?? sharpNames[pitch]
+}
+
+function spellScaleDegree(tonicName: string, degree: number, pitch: number) {
   const letter = letters[(letters.indexOf(tonicName[0]) + degree) % letters.length]
   const accidental = pitchClass(pitch - naturalPitches[letter])
-  return letter + (accidental === 1 ? '#' : accidental === 11 ? 'b' : '')
+  if (accidental === 0) return letter
+  if (accidental === 1) return `${letter}#`
+  if (accidental === 11) return `${letter}b`
+  return null
 }
 
 function noteOffset(letter: string, accidental: string) {
@@ -187,9 +194,7 @@ export function degreeAtFret(openNote: string, fret: number, chord: NonNullable<
   return CHROMATIC_DEGREES[interval]
 }
 
-export function chordRole(name: string, key: Key | null) {
-  const chord = parseChord(name)
-  if (!key || !chord) return null
+function roleInKey(chord: { root: number; quality: Quality }, key: Key) {
   const degree = pitchClass(chord.root - key.tonic)
   if (key.mode === 'minor' && degree === 7) {
     if (chord.quality === 'major') return 'V'
@@ -199,6 +204,103 @@ export function chordRole(name: string, key: Key | null) {
   if (match?.[1] === chord.quality) return match[2]
   if (match?.[3] === chord.quality) return match[4]
   return null
+}
+
+export function chordRole(name: string, key: Key | null) {
+  const chord = parseChord(name)
+  return key && chord ? roleInKey(chord, key) : null
+}
+
+const parallelScales = [
+  { name: 'major', intervals: majorDegrees.map(([interval]) => interval) },
+  { name: 'minor', intervals: minorDegrees.map(([interval]) => interval) },
+  { name: 'Dorian', intervals: [0, 2, 3, 5, 7, 9, 10] },
+  { name: 'Phrygian', intervals: [0, 1, 3, 5, 7, 8, 10] },
+  { name: 'Lydian', intervals: [0, 2, 4, 6, 7, 9, 11] },
+  { name: 'Mixolydian', intervals: [0, 2, 4, 5, 7, 9, 10] },
+  { name: 'Locrian', intervals: [0, 1, 3, 5, 6, 8, 10] },
+]
+
+const romanDegrees = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
+const romanNotation: Partial<Record<Quality, { lower: boolean; suffix: string }>> = {
+  major: { lower: false, suffix: '' },
+  minor: { lower: true, suffix: '' },
+  dim: { lower: true, suffix: '°' },
+  major7: { lower: false, suffix: 'maj7' },
+  minor7: { lower: true, suffix: '7' },
+  dominant7: { lower: false, suffix: '7' },
+  halfDim7: { lower: true, suffix: 'ø7' },
+}
+
+const scaleChords = parallelScales.map(({ name, intervals }) => ({
+  name,
+  chords: intervals.flatMap((interval, degree) => {
+    const tones = [0, 2, 4, 6].map((step) => pitchClass(intervals[(degree + step) % intervals.length] - interval))
+    const accidental = interval < majorDegrees[degree][0] ? '♭' : interval > majorDegrees[degree][0] ? '♯' : ''
+    return [tones.slice(0, 3), tones].flatMap((voicing) => {
+      const chord = qualities.find(({ intervals }) =>
+        intervals.length === voicing.length && intervals.every((tone, index) => tone === voicing[index]),
+      )
+      if (!chord) return []
+      const notation = romanNotation[chord.quality]
+      if (!notation) return []
+      const numeral = notation.lower ? romanDegrees[degree].toLowerCase() : romanDegrees[degree]
+      return [{ degree, interval, quality: chord.quality, suffix: chord.suffix, role: `${accidental}${numeral}${notation.suffix}` }]
+    })
+  }),
+}))
+
+export type BorrowedChord = { name: string; role: string; sources: string[] }
+
+export function borrowedChords(key: Key, match?: { root: number; quality: Quality }): BorrowedChord[] {
+  const [tonicName] = formatKey(key).split(' ')
+  const candidates = new Map<string, BorrowedChord & { interval: number }>()
+  for (const scale of scaleChords) {
+    if (scale.name === key.mode) continue
+    const source = `${tonicName} ${scale.name}`
+    for (const chord of scale.chords) {
+      const root = pitchClass(key.tonic + chord.interval)
+      if (match && (match.root !== root || match.quality !== chord.quality)) continue
+      if (roleInKey({ root, quality: chord.quality }, key)) continue
+      const id = `${root}:${chord.quality}:${chord.role}`
+      const existing = candidates.get(id)
+      if (existing) {
+        existing.sources.push(source)
+      } else {
+        const note = spellScaleDegree(tonicName, chord.degree, root) ?? namePitch(root, key)
+        candidates.set(id, { name: `${note}${chord.suffix}`, role: chord.role, sources: [source], interval: chord.interval })
+      }
+    }
+  }
+  return [...candidates.values()]
+    .sort((left, right) => left.interval - right.interval)
+    .map(({ name, role, sources }) => ({ name, role, sources }))
+}
+
+export type HarmonicRole =
+  | { kind: 'key'; role: string }
+  | { kind: 'borrowed'; role: string; sources: string[] }
+  | { kind: 'secondary'; role: string; target: string }
+
+function secondaryDominant(chord: { root: number; quality: Quality }, key: Key, nextName: string): HarmonicRole | null {
+  if (chord.quality !== 'major' && chord.quality !== 'dominant7') return null
+  const target = parseChord(nextName)
+  if (!target || target.root === key.tonic || pitchClass(chord.root - target.root) !== 7) return null
+  const targetRole = roleInKey(target, key)
+  if (!targetRole || target.quality === 'dim' || target.quality === 'halfDim7') return null
+  const targetDegree = targetRole.replace(/(?:maj)?7$/, '')
+  return { kind: 'secondary', role: `${chord.quality === 'dominant7' ? 'V7' : 'V'}/${targetDegree}`, target: nextName }
+}
+
+export function analyzeHarmony(name: string, key: Key | null, nextName?: string): HarmonicRole[] {
+  const chord = parseChord(name)
+  if (!key || !chord) return []
+  const role = roleInKey(chord, key)
+  if (role) return [{ kind: 'key', role }]
+
+  const secondary = nextName ? secondaryDominant(chord, key, nextName) : null
+  const borrowed: HarmonicRole[] = borrowedChords(key, chord).map(({ role, sources }) => ({ kind: 'borrowed', role, sources }))
+  return secondary ? [secondary, ...borrowed] : borrowed
 }
 
 export function compatibleKeys(name: string) {

@@ -4,6 +4,7 @@ import { AudioLines, ChevronDown, Guitar, ListMusic, NotebookPen, Pencil, Plus, 
 import { formatKey, KEYS, type AccidentalSpelling, type Key, type Shape } from '../lib/music'
 import { makeId, type Chord, type Idea } from '../lib/notebook'
 import type { PlaybackControls } from '../lib/use-chord-playback'
+import { BorrowedChordBrowser } from './borrowed-chord-browser'
 import { ChordProgression } from './chord-progression'
 import { ChordEditor, Visualiser } from './chord-tools'
 import type { FretLabelMode } from './shape-editor'
@@ -127,7 +128,8 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
           <div ref={panelContainer} className="panel-container">
             {selectedChord ? (
               <ChordEditor key={selectedChord.id} chord={selectedChord} index={chordIndex} count={idea.chords.length}
-                musicalKey={idea.key} tuning={idea.tuning} labelMode={labelMode} onLabelModeChange={setLabelMode}
+                musicalKey={idea.key} nextChordName={idea.chords[chordIndex + 1]?.name}
+                tuning={idea.tuning} labelMode={labelMode} onLabelModeChange={setLabelMode}
                 accidentalSpelling={accidentalSpelling} onAccidentalSpellingChange={onAccidentalSpellingChange} playback={playback}
                 onClose={closePanel} onDuplicate={duplicateChord}
                 onMove={(offset) => {
@@ -170,6 +172,7 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
                 <span>Draw a shape in the visualiser to add your first chord.</span>
               </div>
             )}
+            {idea.key && <BorrowedChordBrowser musicalKey={idea.key} />}
           </section>
 
           <section className="notes-section" aria-labelledby={`${id}-notes`}>

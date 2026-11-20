@@ -29,6 +29,8 @@ Use **Tuning** to select a preset or enter six open-string notes with octaves, f
 
 Choose a suggested chord or enter your own name, then add it to the progression. Select a progression card to edit, duplicate, remove, or move it. A manual role takes priority until you reset it. The example becomes part of your notebook when you edit it.
 
+With a key selected, the analysis shows possible borrowings from parallel modes. It also checks whether a chromatic major chord or dominant seventh leads to a diatonic chord, as in D7 → G in C major. Open **Borrowed chords to try** below the progression to browse chord names by source scale.
+
 Use **Transpose −1 / +1** to move the current shape by one semitone within frets 0–24. The chord editor updates the name when it recognises the edited shape. Use **Marker labels** to view fret numbers, chord degrees, or note names. The sidebar toggle beside **Notebook** gives the fretboard more room.
 
 Use **♯ / ♭** to choose how notes and chord suggestions are spelled. Sharps are selected by default. Use **Play chord** to hear the current fingering through the built-in synth.

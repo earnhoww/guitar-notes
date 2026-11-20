@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  chordRole, compatibleKeys, degreeAtFret, detectChords, formatKey, formatShape, matchingChordSuggestion, midiNotes,
-  MUTED_SHAPE, noteAtFret, parseChord, parseShape, parseTuning, soundingNotes, transposeShape,
+  analyzeHarmony, borrowedChords, chordRole, compatibleKeys, degreeAtFret, detectChords, formatKey, formatShape, KEYS,
+  matchingChordSuggestion, midiNotes, MUTED_SHAPE, noteAtFret, parseChord, parseShape, parseTuning, soundingNotes, transposeShape,
 } from '../src/lib/music.ts'
 
 test('compact and high-fret shapes preserve the six low-to-high positions', () => {
@@ -105,4 +105,54 @@ test('minor keys support natural-minor roles and major dominants', () => {
     'i7', 'v', 'V', 'V7', 'VII7', null,
   ])
   assert.equal(chordRole('D♭maj7', { tonic: 1, mode: 'major' }), 'Imaj7')
+})
+
+test('mode mixture shows the Roman role and groups parallel scales with the same chord', () => {
+  const c = { tonic: 0, mode: 'major' } as const
+  assert.deepEqual(analyzeHarmony('Fm/Ab', c), [{
+    kind: 'borrowed', role: 'iv', sources: ['C minor', 'C Phrygian', 'C Locrian'],
+  }])
+  assert.deepEqual(analyzeHarmony('Bb', c), [{
+    kind: 'borrowed', role: '♭VII', sources: ['C minor', 'C Dorian', 'C Mixolydian'],
+  }])
+  assert.deepEqual(analyzeHarmony('F#m7b5', c), [{ kind: 'borrowed', role: '♯ivø7', sources: ['C Lydian'] }])
+  assert.deepEqual(analyzeHarmony('D', { tonic: 9, mode: 'minor' }), [{
+    kind: 'borrowed', role: 'IV', sources: ['A major', 'A Dorian', 'A Mixolydian'],
+  }])
+  assert.deepEqual(analyzeHarmony('Cmaj7', c), [{ kind: 'key', role: 'Imaj7' }])
+  assert.deepEqual(analyzeHarmony('Fm', null), [])
+  assert.deepEqual(analyzeHarmony('Unnamed chord', c), [])
+})
+
+test('secondary dominants require the next diatonic target and rank above modal alternatives', () => {
+  const c = { tonic: 0, mode: 'major' } as const
+  assert.deepEqual(analyzeHarmony('D7/F#', c, 'G7'), [
+    { kind: 'secondary', role: 'V7/V', target: 'G7' },
+    { kind: 'borrowed', role: 'II7', sources: ['C Lydian'] },
+  ])
+  assert.deepEqual(analyzeHarmony('E7', c, 'Am7')[0], { kind: 'secondary', role: 'V7/vi', target: 'Am7' })
+  assert.deepEqual(analyzeHarmony('A', c, 'Dm')[0], { kind: 'secondary', role: 'V/ii', target: 'Dm' })
+  assert.deepEqual(analyzeHarmony('B7', { tonic: 9, mode: 'minor' }, 'E7')[0], {
+    kind: 'secondary', role: 'V7/V', target: 'E7',
+  })
+  assert.deepEqual(analyzeHarmony('D7', c, 'F'), [{ kind: 'borrowed', role: 'II7', sources: ['C Lydian'] }])
+  assert.ok(analyzeHarmony('F#7', c, 'Bdim').every((result) => result.kind !== 'secondary'))
+  assert.ok(analyzeHarmony('Bb7', c, 'Eb').every((result) => result.kind !== 'secondary'))
+  assert.deepEqual(analyzeHarmony('G7', c, 'C'), [{ kind: 'key', role: 'V7' }])
+})
+
+test('borrowed chord suggestions are usable names and agree with the analysis in all keys', () => {
+  const c = { tonic: 0, mode: 'major' } as const
+  assert.ok(borrowedChords(c).some(({ name, role, sources }) => name === 'Ab' && role === '♭VI' && sources.includes('C minor')))
+  for (const key of KEYS) {
+    const suggestions = borrowedChords(key)
+    assert.ok(suggestions.length > 0)
+    for (const { name, role, sources } of suggestions) {
+      assert.ok(parseChord(name), `${name} in ${formatKey(key)}`)
+      assert.equal(chordRole(name, key), null)
+      assert.ok(analyzeHarmony(name, key).some((result) =>
+        result.kind === 'borrowed' && result.role === role && result.sources.join() === sources.join(),
+      ))
+    }
+  }
 })

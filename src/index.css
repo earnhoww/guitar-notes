@@ -233,6 +233,8 @@ button.chord-drag-handle:active { cursor: grabbing; }
 .chord-role { display: flex; min-height: 23px; max-width: 100%; align-items: center; }
 .role-chip { padding: 3px 7px; border-radius: 5px; background: var(--sage); color: var(--pine); font-family: var(--mono); font-size: .75rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .manual-chip { background: var(--rust-light); color: var(--rust); font-size: .6875rem; }
+.role-chip[data-harmony="borrowed"] { background: #f3ead5; color: #745018; }
+.role-chip[data-harmony="secondary"] { background: #e3ebf1; color: #2e4f63; }
 .chord-diagram { width: 61px; margin: 0 7px; }
 .diagram-strings { display: flex; justify-content: space-between; height: 16px; margin-inline: -5px; color: var(--muted); font-size: .875rem; line-height: 1; }
 .diagram-strings span { width: 10px; text-align: center; }
@@ -360,9 +362,13 @@ button.chord-drag-handle:active { cursor: grabbing; }
 .suggestion-options [aria-pressed="true"] { border-color: #a9c0ae; background: var(--sage); color: var(--pine); }
 .stacked-field input { background: #fffefa; }
 .harmony { display: grid; gap: 5px; }
-.harmony-result { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .875rem; }
+.harmony-result { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: .875rem; }
+.harmony-result .role-chip { flex: none; }
 .compatible-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 4px 8px; }
 .compatible-keys li { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: .8125rem; }
+.borrowed-chord-browser { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.borrowed-chord-browser summary { cursor: pointer; color: var(--pine); font-size: .875rem; font-weight: 700; }
+.borrowed-source { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; color: var(--muted); font-size: .875rem; font-weight: 650; }
 
 .empty-workspace { display: grid; justify-items: center; gap: 12px; padding: 90px 20px 40px; text-align: center; }
 .empty-icon { width: 56px; height: 56px; margin-bottom: 7px; }

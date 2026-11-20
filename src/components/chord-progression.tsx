@@ -6,25 +6,33 @@ import {
 import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GripHorizontal } from 'lucide-react'
-import { chordRole, type Key } from '../lib/music'
+import { analyzeHarmony, type Key } from '../lib/music'
 import type { Chord } from '../lib/notebook'
 import { ChordDiagram } from './chord-diagram'
 import { Button } from './ui/button'
 
-function ChordFace({ chord, musicalKey }: { chord: Chord; musicalKey: Key | null }) {
-  const role = chord.manualRole ?? chordRole(chord.name, musicalKey)
+function ChordFace({ chord, musicalKey, nextChordName }: { chord: Chord; musicalKey: Key | null; nextChordName?: string }) {
+  const automatic = chord.manualRole ? undefined : analyzeHarmony(chord.name, musicalKey, nextChordName)[0]
+  const role = chord.manualRole ?? automatic?.role
+  const context = automatic?.kind === 'borrowed' ? `Possible borrowing from ${automatic.sources.join(', ')}` :
+    automatic?.kind === 'secondary' ? `Secondary dominant resolving to ${automatic.target}` : undefined
   return (
     <>
       <span className="chord-title">{chord.name}</span>
       <ChordDiagram shape={chord.shape} />
-      <span className="chord-role">{role && <span className={chord.manualRole ? 'role-chip manual-chip' : 'role-chip'}>{role}</span>}</span>
+      <span className="chord-role">
+        {role && <span className={chord.manualRole ? 'role-chip manual-chip' : 'role-chip'} data-harmony={automatic?.kind} title={context}>
+          {role}{context && <span className="sr-only"> {context}</span>}
+        </span>}
+      </span>
     </>
   )
 }
 
-function SortableChord({ chord, musicalKey, position, selected, canReorder, onSelect }: {
+function SortableChord({ chord, musicalKey, nextChordName, position, selected, canReorder, onSelect }: {
   chord: Chord
   musicalKey: Key | null
+  nextChordName?: string
   position: number
   selected: boolean
   canReorder: boolean
@@ -41,7 +49,7 @@ function SortableChord({ chord, musicalKey, position, selected, canReorder, onSe
       style={{ transform: CSS.Translate.toString(transform), transition }}>
       <button type="button" className="chord-card" aria-pressed={selected} onClick={() => onSelect(chord.id)}>
         <span className="sr-only">Chord {position}: </span>
-        <ChordFace chord={chord} musicalKey={musicalKey} />
+        <ChordFace chord={chord} musicalKey={musicalKey} nextChordName={nextChordName} />
       </button>
       {canReorder && (
         <Button ref={setActivatorNodeRef} {...attributes} {...listeners} type="button" variant="ghost" size="icon-sm"
@@ -62,7 +70,8 @@ export function ChordProgression({ chords, musicalKey, selectedId, gridRef, onSe
   onReorder: (id: string, targetId: string) => void
 }) {
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null)
-  const activeChord = chords.find((chord) => chord.id === activeId)
+  const activeIndex = chords.findIndex((chord) => chord.id === activeId)
+  const activeChord = chords[activeIndex]
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates, scrollBehavior: 'auto' }),
@@ -109,7 +118,7 @@ export function ChordProgression({ chords, musicalKey, selectedId, gridRef, onSe
       <SortableContext items={chords.map((chord) => chord.id)} strategy={rectSortingStrategy}>
         <div ref={gridRef} className="chord-grid">
           {chords.map((chord, index) => (
-            <SortableChord key={chord.id} chord={chord} musicalKey={musicalKey} position={index + 1}
+            <SortableChord key={chord.id} chord={chord} musicalKey={musicalKey} nextChordName={chords[index + 1]?.name} position={index + 1}
               selected={selectedId === chord.id} canReorder={chords.length > 1} onSelect={onSelect} />
           ))}
         </div>
@@ -118,7 +127,7 @@ export function ChordProgression({ chords, musicalKey, selectedId, gridRef, onSe
         {activeChord && (
           <div className="chord-card chord-card-overlay" aria-hidden="true">
             <span className="chord-drag-handle"><GripHorizontal size={16} /></span>
-            <ChordFace chord={activeChord} musicalKey={musicalKey} />
+            <ChordFace chord={activeChord} musicalKey={musicalKey} nextChordName={chords[activeIndex + 1]?.name} />
           </div>
         )}
       </DragOverlay>
