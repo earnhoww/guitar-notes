@@ -39,12 +39,12 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
   }
 
   function closePanel() {
-    setPanel(null)
+    setPanel(selectedChord ? { type: 'visualiser' } : null)
     if (selectedChord) {
       const selected = cards.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
       selected?.focus()
     } else {
-      visualiserButton.current?.focus()
+      requestAnimationFrame(() => visualiserButton.current?.focus())
     }
   }
 
@@ -108,17 +108,34 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
             <TuningControl tuning={idea.tuning} hasChords={idea.chords.length > 0}
               onChange={(tuning) => onChange((current) => ({ ...current, tuning }))} />
           </div>
-          <div className="idea-actions">
-            <Button ref={visualiserButton} variant="outline" className="open-visualiser" data-active={panel?.type === 'visualiser'}
-              onClick={() => openPanel({ type: 'visualiser' }, 'shape')}>
+          {panel?.type !== 'visualiser' && (
+            <Button ref={visualiserButton} variant="outline" onClick={() => openPanel({ type: 'visualiser' }, 'shape')}>
               <Guitar /> Fretboard visualiser
             </Button>
-            <Button variant="ghost" size="icon" className="delete-idea" aria-label="Delete idea" title="Delete idea" onClick={onDelete}><Trash2 /></Button>
-          </div>
+          )}
+          <Button variant="ghost" size="icon" className="delete-idea" aria-label="Delete idea" title="Delete idea" onClick={onDelete}><Trash2 /></Button>
         </div>
       </header>
 
-      <div className="workspace-grid" data-panel-open={Boolean(panel)}>
+      <div className="workspace-grid">
+        {panel && (
+          <div ref={panelContainer} className="panel-container">
+            {selectedChord ? (
+              <ChordEditor key={selectedChord.id} chord={selectedChord} index={chordIndex} count={idea.chords.length}
+                musicalKey={idea.key} tuning={idea.tuning}
+                onClose={closePanel} onDuplicate={duplicateChord} onMove={moveChord}
+                onChange={(change) => onChange((current) => ({
+                  ...current, chords: current.chords.map((chord) => chord.id === selectedChord.id ? { ...chord, ...change } : chord),
+                }))}
+                onRemove={() => {
+                  const adjacent = idea.chords[chordIndex + 1] ?? idea.chords[chordIndex - 1]
+                  onChange((current) => ({ ...current, chords: current.chords.filter((chord) => chord.id !== selectedChord.id) }))
+                  openPanel(adjacent ? { type: 'chord', id: adjacent.id } : { type: 'visualiser' })
+                }} />
+            ) : <Visualiser musicalKey={idea.key} tuning={idea.tuning} onAdd={addChord} onClose={closePanel} />}
+          </div>
+        )}
+
         <div className="idea-content">
           <section className="progression-section" aria-labelledby={`${id}-progression`}>
             <header className="section-heading">
@@ -167,24 +184,6 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
               }} />
           </section>
         </div>
-
-        {panel && (
-          <div ref={panelContainer} className="panel-container">
-            {selectedChord ? (
-              <ChordEditor key={selectedChord.id} chord={selectedChord} index={chordIndex} count={idea.chords.length}
-                musicalKey={idea.key} tuning={idea.tuning}
-                onClose={closePanel} onDuplicate={duplicateChord} onMove={moveChord}
-                onChange={(change) => onChange((current) => ({
-                  ...current, chords: current.chords.map((chord) => chord.id === selectedChord.id ? { ...chord, ...change } : chord),
-                }))}
-                onRemove={() => {
-                  const adjacent = idea.chords[chordIndex + 1] ?? idea.chords[chordIndex - 1]
-                  onChange((current) => ({ ...current, chords: current.chords.filter((chord) => chord.id !== selectedChord.id) }))
-                  openPanel(adjacent ? { type: 'chord', id: adjacent.id } : { type: 'visualiser' })
-                }} />
-            ) : <Visualiser musicalKey={idea.key} tuning={idea.tuning} onAdd={addChord} onClose={closePanel} />}
-          </div>
-        )}
       </div>
     </main>
   )

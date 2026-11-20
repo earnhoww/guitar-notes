@@ -34,10 +34,7 @@ function ToolHeader({ editing, onClose, titleId }: { editing?: boolean; onClose:
   return (
     <header className="tool-header">
       <span className="tool-icon"><Guitar size={20} aria-hidden="true" /></span>
-      <div>
-        <h2 id={titleId} tabIndex={-1} data-tool-title>{editing ? 'Edit chord' : 'Fretboard visualiser'}</h2>
-        <p>{editing ? 'Refine the shape and its role.' : 'Draw a shape to find its chord.'}</p>
-      </div>
+      <h2 id={titleId} tabIndex={-1} data-tool-title>{editing ? 'Edit chord' : 'Fretboard visualiser'}</h2>
       <Button variant="ghost" size="icon-sm" className="close-tool" onClick={onClose} aria-label={editing ? 'Close chord editor' : 'Close visualiser'}><X /></Button>
     </header>
   )
@@ -65,11 +62,11 @@ export function Visualiser({ musicalKey, tuning, onAdd, onClose }: {
   }
 
   return (
-    <aside className="tool-panel" aria-labelledby={id}>
+    <section className="tool-panel" aria-labelledby={id}>
       <ToolHeader onClose={onClose} titleId={id} />
-      <div>
-        <div className="tool-body">
-          <ShapeEditor shape={shape} tuning={tuning} onChange={changeShape} onValidityChange={setValid} />
+      <div className="tool-body">
+        <ShapeEditor shape={shape} tuning={tuning} onChange={changeShape} onValidityChange={setValid} />
+        <div className="tool-details">
           <section className="analysis-section" aria-label="Chord analysis">
             <div className="field-heading">
               <span className="field-label">Sounding notes</span>
@@ -99,13 +96,13 @@ export function Visualiser({ musicalKey, tuning, onAdd, onClose }: {
             </label>
             {name.trim() && <Harmony name={name} musicalKey={musicalKey} />}
           </section>
+          <footer className="tool-footer">
+            <Button type="button" disabled={!valid || notes.length === 0 || !name.trim()}
+              onClick={() => onAdd(name.trim(), shape)}><Plus /> Add to progression</Button>
+          </footer>
         </div>
-        <footer className="tool-footer">
-          <Button type="button" disabled={!valid || notes.length === 0 || !name.trim()}
-            onClick={() => onAdd(name.trim(), shape)}><Plus /> Add to progression</Button>
-        </footer>
       </div>
-    </aside>
+    </section>
   )
 }
 
@@ -128,47 +125,49 @@ export function ChordEditor({ chord, index, count, musicalKey, tuning, onChange,
   const invalidName = nameDraft !== null && !nameDraft.trim()
 
   return (
-    <aside className="tool-panel" aria-labelledby={id}>
+    <section className="tool-panel" aria-labelledby={id}>
       <ToolHeader editing onClose={onClose} titleId={id} />
       <div className="tool-body">
-        <div className="editor-position">Chord {index + 1} of {count}</div>
-        <label className="stacked-field chord-name-field">
-          <span>Chord name</span>
-          <Input value={nameDraft ?? chord.name} aria-invalid={invalidName || undefined}
-            aria-describedby={invalidName ? `${id}-name-error` : undefined} onBlur={() => { if (!invalidName) setNameDraft(null) }}
-            autoComplete="off" spellCheck={false} onChange={(event) => {
-              const name = event.target.value
-              setNameDraft(name)
-              if (name.trim()) onChange({ name: name.trim() })
-            }} />
-        </label>
-        {invalidName && <p id={`${id}-name-error`} className="field-error">Enter a name for this chord.</p>}
         <ShapeEditor shape={chord.shape} tuning={tuning} onChange={(shape) => onChange({ shape })} />
-        <div className="analysis-section">
-          <div className="field-heading">
-            <label htmlFor={`${id}-role`}>Manual role</label>
-            <Button variant="ghost" size="sm" className="clear-shape" disabled={chord.manualRole === null}
-              onClick={() => { setRoleDraft(null); onChange({ manualRole: null }) }}><RotateCcw /> Reset</Button>
+        <div className="tool-details">
+          <div className="editor-position">Chord {index + 1} of {count}</div>
+          <label className="stacked-field">
+            <span>Chord name</span>
+            <Input value={nameDraft ?? chord.name} aria-invalid={invalidName || undefined}
+              aria-describedby={invalidName ? `${id}-name-error` : undefined} onBlur={() => { if (!invalidName) setNameDraft(null) }}
+              autoComplete="off" spellCheck={false} onChange={(event) => {
+                const name = event.target.value
+                setNameDraft(name)
+                if (name.trim()) onChange({ name: name.trim() })
+              }} />
+          </label>
+          {invalidName && <p id={`${id}-name-error`} className="field-error">Enter a name for this chord.</p>}
+          <div className="analysis-section">
+            <div className="field-heading">
+              <label htmlFor={`${id}-role`}>Manual role</label>
+              <Button variant="ghost" size="sm" className="clear-shape" disabled={chord.manualRole === null}
+                onClick={() => { setRoleDraft(null); onChange({ manualRole: null }) }}><RotateCcw /> Reset</Button>
+            </div>
+            <Input id={`${id}-role`} value={roleDraft ?? chord.manualRole ?? ''} placeholder="e.g. iv (borrowed)"
+              autoComplete="off" onBlur={() => setRoleDraft(null)} onChange={(event) => {
+                const role = event.target.value
+                setRoleDraft(role)
+                onChange({ manualRole: role.trim() || null })
+              }} />
+            <p className="field-hint">{automatic ? `Automatic role: ${automatic}` :
+              musicalKey ? 'No automatic role in this key.' : 'Set a key to get an automatic role.'}</p>
           </div>
-          <Input id={`${id}-role`} value={roleDraft ?? chord.manualRole ?? ''} placeholder="e.g. iv (borrowed)"
-            autoComplete="off" onBlur={() => setRoleDraft(null)} onChange={(event) => {
-              const role = event.target.value
-              setRoleDraft(role)
-              onChange({ manualRole: role.trim() || null })
-            }} />
-          <p className="field-hint">{automatic ? `Automatic role: ${automatic}` :
-            musicalKey ? 'No automatic role in this key.' : 'Set a key to get an automatic role.'}</p>
+          <footer className="tool-footer chord-actions">
+            <Button variant="outline" size="icon" aria-label="Move chord earlier" title="Move chord earlier"
+              disabled={index === 0} onClick={() => onMove(-1)}><ChevronLeft /></Button>
+            <Button variant="outline" size="icon" aria-label="Move chord later" title="Move chord later"
+              disabled={index === count - 1} onClick={() => onMove(1)}><ChevronRight /></Button>
+            <Button variant="outline" onClick={onDuplicate}><Copy /> Duplicate</Button>
+            <Button variant="ghost" size="icon" className="remove-chord" aria-label="Remove chord" title="Remove chord"
+              onClick={onRemove}><Trash2 /></Button>
+          </footer>
         </div>
       </div>
-      <footer className="tool-footer chord-actions">
-        <Button variant="outline" size="icon" aria-label="Move chord earlier" title="Move chord earlier"
-          disabled={index === 0} onClick={() => onMove(-1)}><ChevronLeft /></Button>
-        <Button variant="outline" size="icon" aria-label="Move chord later" title="Move chord later"
-          disabled={index === count - 1} onClick={() => onMove(1)}><ChevronRight /></Button>
-        <Button variant="outline" onClick={onDuplicate}><Copy /> Duplicate</Button>
-        <Button variant="ghost" size="icon" className="remove-chord" aria-label="Remove chord" title="Remove chord"
-          onClick={onRemove}><Trash2 /></Button>
-      </footer>
-    </aside>
+    </section>
   )
 }

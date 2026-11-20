@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { Dialog as DialogPrime } from 'radix-ui';
-import { AnimatePresence, motion, type HTMLMotionProps } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps } from 'motion/react';
 import { XIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -197,47 +197,40 @@ type DialogOverlayPrimitiveProps = Omit<
   HTMLMotionProps<'div'>;
 
 function DialogOverlayPrimitive({
-  transition = { duration: 0.2, ease: 'easeInOut' },
+  transition,
   ...props
 }: DialogOverlayProps) {
+  const reduceMotion = useReducedMotion();
+
   return (
     <DialogPrime.Overlay data-slot="dialog-overlay" asChild forceMount>
       <motion.div
         key="dialog-overlay"
-        initial={{ opacity: 0, filter: 'blur(4px)' }}
-        animate={{ opacity: 1, filter: 'blur(0px)' }}
-        exit={{ opacity: 0, filter: 'blur(4px)' }}
-        transition={transition}
+        initial={reduceMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0, transition: { duration: reduceMotion ? 0 : 0.08 } }}
+        transition={reduceMotion ? { duration: 0 } : transition ?? { duration: 0.1, ease: 'easeOut' }}
         {...props}
       />
     </DialogPrime.Overlay>
   );
 }
 
-type DialogFlipDirection = 'top' | 'bottom' | 'left' | 'right';
-
 type DialogContentPrimitiveProps = Omit<
   React.ComponentProps<typeof DialogPrime.Content>,
   'forceMount' | 'asChild'
-> &
-  HTMLMotionProps<'div'> & {
-    from?: DialogFlipDirection;
-  };
+> & HTMLMotionProps<'div'>;
 
 function DialogContentPrimitive({
-  from = 'top',
   onOpenAutoFocus,
   onCloseAutoFocus,
   onEscapeKeyDown,
   onPointerDownOutside,
   onInteractOutside,
-  transition = { type: 'spring', stiffness: 150, damping: 25 },
+  transition,
   ...props
 }: DialogContentPrimitiveProps) {
-  const initialRotation =
-    from === 'bottom' || from === 'left' ? '20deg' : '-20deg';
-  const isVertical = from === 'top' || from === 'bottom';
-  const rotateAxis = isVertical ? 'rotateX' : 'rotateY';
+  const reduceMotion = useReducedMotion();
 
   return (
     <DialogPrime.Content
@@ -252,22 +245,14 @@ function DialogContentPrimitive({
       <motion.div
         key="dialog-content"
         data-slot="dialog-content"
-        initial={{
-          opacity: 0,
-          filter: 'blur(4px)',
-          transform: `perspective(500px) ${rotateAxis}(${initialRotation}) scale(0.8)`,
-        }}
-        animate={{
-          opacity: 1,
-          filter: 'blur(0px)',
-          transform: `perspective(500px) ${rotateAxis}(0deg) scale(1)`,
-        }}
+        initial={reduceMotion ? false : { opacity: 0, y: 5 }}
+        animate={{ opacity: 1, y: 0 }}
         exit={{
           opacity: 0,
-          filter: 'blur(4px)',
-          transform: `perspective(500px) ${rotateAxis}(${initialRotation}) scale(0.8)`,
+          y: reduceMotion ? 0 : 3,
+          transition: { duration: reduceMotion ? 0 : 0.08, ease: 'easeIn' },
         }}
-        transition={transition}
+        transition={reduceMotion ? { duration: 0 } : transition ?? { duration: 0.12, ease: 'easeOut' }}
         {...props}
       />
     </DialogPrime.Content>

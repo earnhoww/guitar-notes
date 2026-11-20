@@ -1,15 +1,27 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { RotateCcw } from 'lucide-react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { formatShape, MAX_FRET, MUTED_SHAPE, parseShape, type Fret, type Shape, type Tuning } from '../lib/music'
 
-const FRETS_PER_PAGE = 6
-const COLUMNS = FRETS_PER_PAGE + 2
+const FRETS = Array.from({ length: MAX_FRET }, (_, index) => index + 1)
+const POSITIONS = [null, 0, ...FRETS]
+const MARKED_FRETS = new Set([3, 5, 7, 9, 12, 15, 17, 19, 21, 24])
 
-function pageOfShape(shape: Shape) {
-  const fretted = shape.filter((fret): fret is number => fret !== null && fret > 0)
-  return fretted.length ? Math.floor((Math.min(...fretted) - 1) / FRETS_PER_PAGE) : 0
+function revealFret(board: HTMLDivElement | null, cell: HTMLButtonElement | null | undefined) {
+  if (!board || !cell || board.scrollWidth <= board.clientWidth) return
+  const { left, right } = cell.getBoundingClientRect()
+  const boardLeft = board.getBoundingClientRect().left + board.clientLeft
+  const visibleLeft = board.querySelector('.fret-rail')?.getBoundingClientRect().right ?? boardLeft
+  const visibleRight = boardLeft + board.clientWidth
+  if (left < visibleLeft) board.scrollLeft += left - visibleLeft
+  else if (right > visibleRight) board.scrollLeft += right - visibleRight
+}
+
+function revealShape(board: HTMLDivElement | null, cells: (HTMLButtonElement | null)[], shape: Shape) {
+  const firstFret = Math.min(...shape.filter((fret): fret is number => fret !== null && fret > 0))
+  if (Number.isFinite(firstFret)) revealFret(board, cells[firstFret + 1])
+  else if (board) board.scrollLeft = 0
 }
 
 type ShapeEditorProps = {
@@ -22,14 +34,15 @@ type ShapeEditorProps = {
 export function ShapeEditor({ shape, tuning, onChange, onValidityChange }: ShapeEditorProps) {
   const fieldId = useId()
   const [text, setText] = useState<string | null>(null)
-  const [page, setPage] = useState(() => pageOfShape(shape))
   const [activeCell, setActiveCell] = useState(0)
+  const board = useRef<HTMLDivElement>(null)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
-  const start = page * FRETS_PER_PAGE + 1
-  const end = start + FRETS_PER_PAGE - 1
-  const visibleFrets = Array.from({ length: FRETS_PER_PAGE }, (_, index) => start + index)
-  const columns = [null, 0, ...visibleFrets]
+  const initialShape = useRef(shape)
   const invalid = text !== null && parseShape(text) === null
+
+  useLayoutEffect(() => {
+    revealShape(board.current, buttons.current, initialShape.current)
+  }, [])
 
   function pickFret(string: number, fret: Fret) {
     const next: Shape = [...shape]
@@ -44,7 +57,7 @@ export function ShapeEditor({ shape, tuning, onChange, onValidityChange }: Shape
     const parsed = parseShape(value)
     onValidityChange?.(parsed !== null)
     if (parsed) {
-      setPage(pageOfShape(parsed))
+      revealShape(board.current, buttons.current, parsed)
       onChange(parsed)
     }
   }
@@ -56,71 +69,77 @@ export function ShapeEditor({ shape, tuning, onChange, onValidityChange }: Shape
       case 'ArrowUp': nextRow = Math.max(0, row - 1); break
       case 'ArrowDown': nextRow = Math.min(tuning.length - 1, row + 1); break
       case 'ArrowLeft': nextColumn = Math.max(0, column - 1); break
-      case 'ArrowRight': nextColumn = Math.min(COLUMNS - 1, column + 1); break
+      case 'ArrowRight': nextColumn = Math.min(POSITIONS.length - 1, column + 1); break
       case 'Home': nextColumn = 0; break
-      case 'End': nextColumn = COLUMNS - 1; break
+      case 'End': nextColumn = POSITIONS.length - 1; break
       default: return
     }
     event.preventDefault()
-    buttons.current[nextRow * COLUMNS + nextColumn]?.focus()
+    buttons.current[nextRow * POSITIONS.length + nextColumn]?.focus()
   }
 
   return (
-    <div className="shape-editor">
-      <div className="fret-controls">
-        <div className="tuning-caption">Open strings</div>
-        <div className="fret-pagination">
-          <Button type="button" variant="ghost" size="icon-sm" title="Previous frets" aria-label="Previous frets"
-            disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft /></Button>
-          <span aria-live="polite">Frets {start}–{end}</span>
-          <Button type="button" variant="ghost" size="icon-sm" title="Next frets" aria-label="Next frets"
-            disabled={end >= MAX_FRET} onClick={() => setPage(page + 1)}><ChevronRight /></Button>
-        </div>
-      </div>
-      <div className="fretboard" role="group" aria-label="Guitar fretboard" aria-describedby={`${fieldId}-keyboard`}>
-        <div className="fret-header" aria-hidden="true">
-          <span />
-          <span>×</span>
-          <span>0</span>
-          {visibleFrets.map((fret) => <span key={fret}>{fret}</span>)}
-        </div>
-        {[...tuning].reverse().map((note, row) => {
-          const string = tuning.length - 1 - row
-          const selectedFret = shape[string]
-          const offscreen = selectedFret !== null && selectedFret !== 0 && (selectedFret < start || selectedFret > end)
-          return (
-            <div className="fret-row" key={string}>
-              <span className="string-label" aria-hidden="true">{note.slice(0, -1)}<sub>{note.slice(-1)}</sub></span>
-              {columns.map((fret, column) => {
-                const cell = row * COLUMNS + column
+    <>
+      <div className="fret-surface">
+        {/* <div className="fret-controls">
+          <span className="fret-caption">Frets 1–{MAX_FRET}</span>
+          <span className="fret-scroll-hint">Scroll sideways for more frets</span>
+        </div> */}
+        <div ref={board} className="fretboard" role="group" aria-label="Guitar fretboard"
+          aria-describedby={`${fieldId}-keyboard`} style={{ '--fret-count': MAX_FRET } as CSSProperties}>
+          <div className="fret-track">
+            <div className="fret-header" aria-hidden="true">
+              <div className="fret-rail"><span /><span>×</span><span>0</span></div>
+              {FRETS.map((fret) => <span key={fret} data-marker={MARKED_FRETS.has(fret) || undefined}>{fret}</span>)}
+            </div>
+            {[...tuning].reverse().map((note, row) => {
+              const string = tuning.length - 1 - row
+              const selectedFret = shape[string]
+              const cells = POSITIONS.map((fret, column) => {
+                const cell = row * POSITIONS.length + column
                 const pressed = fret === selectedFret
                 const action = fret === null ? 'mute' : fret === 0 ? 'open' : `fret ${fret}`
                 return (
                   <button key={column} type="button" ref={(node) => { buttons.current[cell] = node }}
                     className={column < 2 ? 'fret-cell string-action' : 'fret-cell fret-wire'}
-                    data-first={column === 2 ? 'true' : undefined}
-                    data-nut={column === 2 && start === 1 ? 'true' : undefined}
-                    data-last={column === COLUMNS - 1 ? 'true' : undefined}
-                    aria-label={`String ${row + 1}, ${note}, ${action}${fret === null && offscreen ? `, currently at fret ${selectedFret}` : ''}`}
+                    data-open={fret === 0 ? 'true' : undefined}
+                    data-fret={fret ?? undefined}
+                    aria-label={`String ${row + 1}, ${note}, ${action}`}
                     aria-pressed={pressed} tabIndex={activeCell === cell ? 0 : -1}
-                    onFocus={() => setActiveCell(cell)} onKeyDown={(event) => moveFocus(event, row, column)}
+                    onFocus={(event) => {
+                      setActiveCell(cell)
+                      if (column >= 2) revealFret(board.current, event.currentTarget)
+                    }}
+                    onKeyDown={(event) => moveFocus(event, row, column)}
                     onClick={() => pickFret(string, fret)}>
                     <span aria-hidden="true">{fret === null ? '×' : fret === 0 ? '○' : pressed ? fret : ''}</span>
                   </button>
                 )
-              })}
-            </div>
-          )
-        })}
+              })
+              return (
+                <div className="fret-row" key={string}>
+                  <div className="fret-rail">
+                    <span className="string-label" aria-hidden="true">{note.slice(0, -1)}<sub>{note.slice(-1)}</sub></span>
+                    {cells.slice(0, 2)}
+                  </div>
+                  {cells.slice(2)}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+        <p id={`${fieldId}-keyboard`} className="sr-only">
+          Use the arrow keys to move between positions. Home goes to mute and End goes to fret {MAX_FRET}.
+          Press Enter or Space to select or mute a position.
+        </p>
       </div>
-      <p id={`${fieldId}-keyboard`} className="sr-only">Use arrow keys to move between positions. Press Enter or Space to select or mute a position.</p>
       <div className="shape-field">
         <div className="field-heading">
           <label htmlFor={fieldId}>Shape</label>
           <Button type="button" variant="ghost" size="sm" className="clear-shape" disabled={!invalid && shape.every((fret) => fret === null)}
             onClick={() => {
               setText(null)
-              setPage(0)
+              revealShape(board.current, buttons.current, MUTED_SHAPE)
               onValidityChange?.(true)
               onChange(MUTED_SHAPE)
             }}><RotateCcw /> Clear</Button>
@@ -132,6 +151,6 @@ export function ShapeEditor({ shape, tuning, onChange, onValidityChange }: Shape
           {invalid ? `Enter six positions, using x or frets 0–${MAX_FRET}.` : '6th to 1st string · x muted · 0 open'}
         </p>
       </div>
-    </div>
+    </>
   )
 }
