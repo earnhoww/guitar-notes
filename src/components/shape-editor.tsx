@@ -50,11 +50,12 @@ type ShapeEditorProps = ShapeEditorControls & {
   chordName: string
   onChange?: (shape: Shape, transposeStep?: TransposeStep) => void
   onValidityChange?: (valid: boolean) => void
+  onClearDraft?: () => void
 }
 
 export function ShapeEditor({
   shape, tuning, musicalKey, chordName, labelMode, onLabelModeChange,
-  accidentalSpelling, onAccidentalSpellingChange, playback, onChange, onValidityChange,
+  accidentalSpelling, onAccidentalSpellingChange, playback, onChange, onValidityChange, onClearDraft,
 }: ShapeEditorProps) {
   const fieldId = useId()
   const [text, setText] = useState<string | null>(null)
@@ -63,6 +64,7 @@ export function ShapeEditor({
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const initialShape = useRef(shape)
   const invalid = text !== null && parseShape(text) === null
+  const canClear = invalid || shape.some((fret) => fret !== null) || (onClearDraft && chordName !== '')
   const chord = labelMode === 'degrees' ? parseChord(chordName) : null
   const down = onChange ? transposeShape(shape, -1) : null
   const up = onChange ? transposeShape(shape, 1) : null
@@ -216,11 +218,12 @@ export function ShapeEditor({
       <div className="shape-field">
         <div className="field-heading">
           <label htmlFor={fieldId}>Shape</label>
-          {onChange && <Button type="button" variant="ghost" size="sm" className="clear-shape" disabled={!invalid && shape.every((fret) => fret === null)}
+          {onChange && <Button type="button" variant="ghost" size="sm" className="clear-shape" disabled={!canClear}
             onClick={() => {
               revealShape(board.current, buttons.current, MUTED_SHAPE)
               applyShape(MUTED_SHAPE)
-            }}><RotateCcw /> Clear</Button>}
+              onClearDraft?.()
+            }}><RotateCcw /> {onClearDraft ? 'Clear draft' : 'Clear'}</Button>}
         </div>
         <Input id={fieldId} className="shape-input" value={text ?? formatShape(shape)} readOnly={!onChange} autoComplete="off" spellCheck={false}
           aria-invalid={invalid || undefined} aria-describedby={`${fieldId}-hint`} onChange={(event) => handleText(event.target.value)}

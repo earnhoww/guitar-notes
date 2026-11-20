@@ -83,7 +83,10 @@ export function Visualiser({ musicalKey, tuning, initialVoicing, onAdd, onClose,
       <ToolHeader onClose={onClose} titleId={id} />
       <div className="tool-body">
         <ShapeEditor shape={shape} tuning={tuning} musicalKey={musicalKey} chordName={name}
-          onChange={changeShape} onValidityChange={setValid} {...editorControls} />
+          onChange={changeShape} onValidityChange={setValid} onClearDraft={() => {
+            setManualName(null)
+            editorControls.playback.stop()
+          }} {...editorControls} />
         <div className="tool-details">
           <section className="analysis-section" aria-label="Chord analysis">
             <div className="field-heading">
@@ -192,17 +195,17 @@ export function ChordEditor({
           {chord.name === UNNAMED_CHORD && <p className="field-hint">Enter a name for this shape.</p>}
           <Harmony name={chord.name} musicalKey={musicalKey} nextChordName={nextChordName} hasManualRole={Boolean(chord.manualRole)} />
           <div className="analysis-section">
-            <div className="field-heading">
+            {/* <div className="field-heading">
               <label htmlFor={`${id}-role`}>Manual role</label>
               <Button variant="ghost" size="sm" className="clear-shape" disabled={chord.manualRole === null}
                 onClick={() => { setRoleDraft(null); onChange({ manualRole: null }) }}><RotateCcw /> Reset</Button>
-            </div>
-            <Input id={`${id}-role`} value={roleDraft ?? chord.manualRole ?? ''} placeholder="e.g. iv (borrowed)"
+            </div> */}
+            {/* <Input id={`${id}-role`} value={roleDraft ?? chord.manualRole ?? ''} placeholder="e.g. iv (borrowed)"
               autoComplete="off" onBlur={() => setRoleDraft(null)} onChange={(event) => {
                 const role = event.target.value
                 setRoleDraft(role)
                 onChange({ manualRole: role.trim() || null })
-              }} />
+              }} /> */}
           </div>
           <footer className="tool-footer chord-actions">
             <Button variant="outline" size="icon" aria-label="Move chord earlier" title="Move chord earlier"
