@@ -4,15 +4,17 @@ import { AudioLines, ChevronDown, Guitar, ListMusic, NotebookPen, Pencil, Plus, 
 import { formatKey, KEYS, type AccidentalSpelling, type Key, type Shape } from '../lib/music'
 import { makeId, type Chord, type Idea } from '../lib/notebook'
 import type { PlaybackControls } from '../lib/use-chord-playback'
-import { BorrowedChordBrowser } from './borrowed-chord-browser'
+import { BorrowedChordBrowser, DiatonicChordBrowser } from './chord-browser'
 import { ChordProgression } from './chord-progression'
 import { ChordEditor, Visualiser } from './chord-tools'
 import type { FretLabelMode } from './shape-editor'
 import { TuningControl } from './tuning-control'
+import { VoicingFinder, type VoicingDraft } from './voicing-finder'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
 
-type Panel = { type: 'visualiser' } | { type: 'chord'; id: string } | null
+type Panel = { type: 'visualiser'; voicing?: VoicingDraft & { id: string } } | { type: 'chord'; id: string } | null
+type VoicingSearch = { name: string; trigger: HTMLButtonElement; chord?: Chord }
 
 function keyValue(key: Key) {
   return `${key.mode}-${key.tonic}`
@@ -29,15 +31,18 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
 }) {
   const [panel, setPanel] = useState<Panel>({ type: 'visualiser' })
   const [labelMode, setLabelMode] = useState<FretLabelMode>('notes')
+  const [voicingSearch, setVoicingSearch] = useState<VoicingSearch | null>(null)
   const visualiserButton = useRef<HTMLButtonElement>(null)
   const panelContainer = useRef<HTMLDivElement>(null)
   const cards = useRef<HTMLDivElement>(null)
   const id = useId()
   const chordIndex = panel?.type === 'chord' ? idea.chords.findIndex((chord) => chord.id === panel.id) : -1
   const selectedChord = idea.chords[chordIndex]
+  const visualiserVoicing = panel?.type === 'visualiser' ? panel.voicing : undefined
+  const editorControls = { labelMode, onLabelModeChange: setLabelMode, accidentalSpelling, onAccidentalSpellingChange, playback }
 
   function openPanel(next: Panel, focus: 'shape' | 'heading' = 'heading') {
-    setPanel(next)
+    setPanel((current) => next?.type === 'visualiser' && !next.voicing && current?.type === 'visualiser' ? current : next)
     if (next) {
       requestAnimationFrame(() => {
         const target = focus === 'shape' ? '[data-shape-input]' : '[data-tool-title]'
@@ -60,6 +65,29 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
     const chord: Chord = { id: makeId(), name, shape, manualRole: null }
     onChange((current) => ({ ...current, chords: [...current.chords, chord] }))
     openPanel({ type: 'chord', id: chord.id })
+  }
+
+  function openVoicings(name: string, trigger: HTMLButtonElement, chord?: Chord) {
+    if (playback.playing) playback.stop()
+    setVoicingSearch({ name, trigger, chord })
+  }
+
+  function finishVoicings(voicing?: VoicingDraft) {
+    if (!voicingSearch) return
+    const { chord, trigger } = voicingSearch
+    setVoicingSearch(null)
+
+    if (voicing && !chord) {
+      openPanel({ type: 'visualiser', voicing: { ...voicing, id: makeId() } })
+      return
+    }
+    if (voicing && chord) {
+      onChange((current) => ({
+        ...current,
+        chords: current.chords.map((entry) => entry.id === chord.id ? { ...entry, ...voicing } : entry),
+      }))
+    }
+    requestAnimationFrame(() => trigger.focus())
   }
 
   function duplicateChord() {
@@ -129,9 +157,9 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
             {selectedChord ? (
               <ChordEditor key={selectedChord.id} chord={selectedChord} index={chordIndex} count={idea.chords.length}
                 musicalKey={idea.key} nextChordName={idea.chords[chordIndex + 1]?.name}
-                tuning={idea.tuning} labelMode={labelMode} onLabelModeChange={setLabelMode}
-                accidentalSpelling={accidentalSpelling} onAccidentalSpellingChange={onAccidentalSpellingChange} playback={playback}
+                tuning={idea.tuning} {...editorControls}
                 onClose={closePanel} onDuplicate={duplicateChord}
+                onFindVoicings={(trigger) => openVoicings(selectedChord.name, trigger, selectedChord)}
                 onMove={(offset) => {
                   const target = idea.chords[chordIndex + offset]
                   if (target) moveChord(selectedChord.id, target.id)
@@ -144,8 +172,8 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
                   onChange((current) => ({ ...current, chords: current.chords.filter((chord) => chord.id !== selectedChord.id) }))
                   openPanel(adjacent ? { type: 'chord', id: adjacent.id } : { type: 'visualiser' })
                 }} />
-            ) : <Visualiser musicalKey={idea.key} tuning={idea.tuning} labelMode={labelMode} onLabelModeChange={setLabelMode}
-              accidentalSpelling={accidentalSpelling} onAccidentalSpellingChange={onAccidentalSpellingChange} playback={playback}
+            ) : <Visualiser key={visualiserVoicing?.id} initialVoicing={visualiserVoicing}
+              musicalKey={idea.key} tuning={idea.tuning} {...editorControls}
               onAdd={addChord} onClose={closePanel} />}
           </div>
         )}
@@ -172,7 +200,12 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
                 <span>Draw a shape in the visualiser to add your first chord.</span>
               </div>
             )}
-            {idea.key && <BorrowedChordBrowser musicalKey={idea.key} />}
+            {idea.key && (
+              <>
+                <DiatonicChordBrowser musicalKey={idea.key} onFindVoicings={openVoicings} />
+                <BorrowedChordBrowser musicalKey={idea.key} onFindVoicings={openVoicings} />
+              </>
+            )}
           </section>
 
           <section className="notes-section" aria-labelledby={`${id}-notes`}>
@@ -188,6 +221,10 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
           </section>
         </div>
       </div>
+      {voicingSearch && (
+        <VoicingFinder name={voicingSearch.name} currentShape={voicingSearch.chord?.shape}
+          tuning={idea.tuning} musicalKey={idea.key} onFinish={finishVoicings} {...editorControls} />
+      )}
     </main>
   )
 }

@@ -24,9 +24,13 @@ function revealFret(board: HTMLDivElement | null, cell: HTMLButtonElement | null
 }
 
 function revealShape(board: HTMLDivElement | null, cells: (HTMLButtonElement | null)[], shape: Shape) {
-  const firstFret = Math.min(...shape.filter((fret): fret is number => fret !== null && fret > 0))
-  if (Number.isFinite(firstFret)) revealFret(board, cells[firstFret + 1])
-  else if (board) board.scrollLeft = 0
+  const fretted = shape.filter((fret): fret is number => fret !== null && fret > 0)
+  if (fretted.length) {
+    revealFret(board, cells[Math.max(...fretted) + 1])
+    revealFret(board, cells[Math.min(...fretted) + 1])
+  } else if (board) {
+    board.scrollLeft = 0
+  }
 }
 
 export type FretLabelMode = 'degrees' | 'notes' | 'frets'
@@ -44,7 +48,7 @@ type ShapeEditorProps = ShapeEditorControls & {
   tuning: Tuning
   musicalKey: Key | null
   chordName: string
-  onChange: (shape: Shape, transposeStep?: TransposeStep) => void
+  onChange?: (shape: Shape, transposeStep?: TransposeStep) => void
   onValidityChange?: (valid: boolean) => void
 }
 
@@ -60,8 +64,8 @@ export function ShapeEditor({
   const initialShape = useRef(shape)
   const invalid = text !== null && parseShape(text) === null
   const chord = labelMode === 'degrees' ? parseChord(chordName) : null
-  const down = transposeShape(shape, -1)
-  const up = transposeShape(shape, 1)
+  const down = onChange ? transposeShape(shape, -1) : null
+  const up = onChange ? transposeShape(shape, 1) : null
 
   useLayoutEffect(() => {
     revealShape(board.current, buttons.current, initialShape.current)
@@ -70,7 +74,7 @@ export function ShapeEditor({
   function applyShape(next: Shape, step?: TransposeStep) {
     setText(null)
     onValidityChange?.(true)
-    onChange(next, step)
+    onChange?.(next, step)
   }
 
   function pickFret(string: number, fret: Fret) {
@@ -98,7 +102,7 @@ export function ShapeEditor({
     onValidityChange?.(parsed !== null)
     if (parsed) {
       revealShape(board.current, buttons.current, parsed)
-      onChange(parsed)
+      onChange?.(parsed)
     }
   }
 
@@ -121,7 +125,7 @@ export function ShapeEditor({
   return (
     <>
       <div className="fret-surface">
-        <div className="fret-controls">
+        {onChange && <div className="fret-controls">
           <div className="transpose-controls" role="group" aria-label="Transpose chord">
             <span>Transpose</span>
             <Button type="button" variant="outline" size="sm" aria-label="Transpose down one semitone"
@@ -152,10 +156,11 @@ export function ShapeEditor({
               </Button>
             </div>
           </div>
-        </div>
-        <div ref={board} className="fretboard" role="group" aria-label="Guitar fretboard"
+        </div>}
+        <div ref={board} className="fretboard" role={onChange ? 'group' : 'region'}
+          aria-label={onChange ? 'Guitar fretboard' : 'Guitar fretboard preview'} tabIndex={onChange ? undefined : 0}
           aria-describedby={`${fieldId}-keyboard`} style={{ '--fret-count': MAX_FRET } as CSSProperties}>
-          <div className="fret-track">
+          <div className="fret-track" aria-hidden={onChange ? undefined : true}>
             <div className="fret-header" aria-hidden="true">
               <div className="fret-rail"><span /><span>×</span><span>0</span></div>
               {FRETS.map((fret) => <span key={fret} data-marker={MARKED_FRETS.has(fret) || undefined}>{fret}</span>)}
@@ -171,7 +176,7 @@ export function ShapeEditor({
                 const markerDescription = !pressed || fret === null ? '' :
                   labelMode === 'notes' ? `, note ${marker}` : labelMode === 'degrees' && chord ? `, degree ${marker}` : ''
                 return (
-                  <button key={column} type="button" ref={(node) => { buttons.current[cell] = node }}
+                  <button key={column} type="button" disabled={!onChange} ref={(node) => { buttons.current[cell] = node }}
                     className={column < 2 ? 'fret-cell string-action' : 'fret-cell fret-wire'}
                     data-open={fret === 0 ? 'true' : undefined}
                     data-fret={fret ?? undefined}
@@ -200,8 +205,9 @@ export function ShapeEditor({
           </div>
         </div>
         <p id={`${fieldId}-keyboard`} className="sr-only">
-          Use the arrow keys to move between positions. Home goes to mute and End goes to fret {MAX_FRET}.
-          Press Enter or Space to select or mute a position.
+          {onChange
+            ? `Use the arrow keys to move between positions. Home goes to mute and End goes to fret ${MAX_FRET}. Press Enter or Space to select or mute a position.`
+            : `Preview of shape ${formatShape(shape)}, from sixth string to first. Scroll sideways to view more frets.`}
         </p>
         {labelMode === 'degrees' && !chord && shape.some((fret) => fret !== null) && (
           <p className="field-hint" role="status">Choose a supported chord name to show degrees.</p>
@@ -210,13 +216,13 @@ export function ShapeEditor({
       <div className="shape-field">
         <div className="field-heading">
           <label htmlFor={fieldId}>Shape</label>
-          <Button type="button" variant="ghost" size="sm" className="clear-shape" disabled={!invalid && shape.every((fret) => fret === null)}
+          {onChange && <Button type="button" variant="ghost" size="sm" className="clear-shape" disabled={!invalid && shape.every((fret) => fret === null)}
             onClick={() => {
               revealShape(board.current, buttons.current, MUTED_SHAPE)
               applyShape(MUTED_SHAPE)
-            }}><RotateCcw /> Clear</Button>
+            }}><RotateCcw /> Clear</Button>}
         </div>
-        <Input id={fieldId} className="shape-input" value={text ?? formatShape(shape)} autoComplete="off" spellCheck={false}
+        <Input id={fieldId} className="shape-input" value={text ?? formatShape(shape)} readOnly={!onChange} autoComplete="off" spellCheck={false}
           aria-invalid={invalid || undefined} aria-describedby={`${fieldId}-hint`} onChange={(event) => handleText(event.target.value)}
           onBlur={() => { if (!invalid) setText(null) }} data-shape-input />
         <p id={`${fieldId}-hint`} className={invalid ? 'field-error' : 'field-hint'}>

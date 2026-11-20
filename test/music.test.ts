@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  analyzeHarmony, borrowedChords, chordRole, compatibleKeys, degreeAtFret, detectChords, formatKey, formatShape, KEYS,
+  analyzeHarmony, borrowedChords, chordRole, compatibleKeys, degreeAtFret, detectChords, diatonicChords, formatKey, formatShape, KEYS,
   matchingChordSuggestion, midiNotes, MUTED_SHAPE, noteAtFret, parseChord, parseShape, parseTuning, soundingNotes, transposeShape,
 } from '../src/lib/music.ts'
 
@@ -23,6 +23,31 @@ test('detection matches exact pitch sets and retains inversion alternatives', ()
   assert.deepEqual(detectChords(parseShape('x x x x x 0')!), [])
   assert.deepEqual(detectChords(parseShape('12 10 10 x x x')!), ['C/E'])
   assert.deepEqual(detectChords(parseShape('15 3 2 0 1 x')!), ['C'])
+})
+
+test('extended symbols preserve their chord quality, extensions, and slash bass', () => {
+  assert.equal(parseChord('CM9')?.quality, 'major9')
+  assert.equal(parseChord('Cm9')?.quality, 'minor9')
+  assert.equal(parseChord('C(add9)')?.quality, 'add9')
+  assert.equal(parseChord('C6/9')?.slashBass, false)
+  assert.equal(parseChord('C6/9/E')?.bass, 4)
+  assert.equal(parseChord('C6/9/E')?.slashBass, true)
+  assert.equal(parseChord('C6/9/F'), null)
+  assert.equal(degreeAtFret('D3', 0, parseChord('Cmaj9')!), '9')
+  assert.equal(degreeAtFret('F3', 0, parseChord('Cm11')!), '11')
+  assert.equal(degreeAtFret('A2', 0, parseChord('C13')!), '13')
+  assert.equal(degreeAtFret('D3', 1, parseChord('C7(♯9)')!), '♯9')
+})
+
+test('detection recognises power chords and extended voicings with missing fifths', () => {
+  assert.equal(detectChords(parseShape('133xxx')!)[0], 'F5')
+  const shape = parseShape('000000')!
+  assert.equal(detectChords(shape, null, ['G2', 'F3', 'B3', 'E4', 'F4', 'G4'])[0], 'G13')
+  const sixNine = detectChords(shape, null, ['C3', 'E3', 'A3', 'D4', 'E4', 'C5'])
+  assert.equal(sixNine[0], 'Amadd11/C')
+  assert.ok(sixNine.includes('C6/9'))
+  assert.ok(!detectChords(shape, null, ['G2', 'F3', 'B3', 'D4', 'F4', 'G4']).includes('G13'))
+  assert.ok(!detectChords(shape, null, ['G2', 'F3', 'B3', 'E4', 'Ab4', 'G4']).includes('G13'))
 })
 
 test('transposing shifts every sounding string together within the fretboard', () => {
@@ -155,4 +180,37 @@ test('borrowed chord suggestions are usable names and agree with the analysis in
       ))
     }
   }
+})
+
+test('diatonic suggestions follow the selected scale and agree with the analysis', () => {
+  const c = { tonic: 0, mode: 'major' } as const
+  const a = { tonic: 9, mode: 'minor' } as const
+  const db = { tonic: 1, mode: 'major' } as const
+  assert.deepEqual(diatonicChords(c, 'triads').map(({ name }) => name), ['C', 'Dm', 'Em', 'F', 'G', 'Am', 'Bdim'])
+  assert.deepEqual(diatonicChords(a, 'sevenths').map(({ name }) => name), ['Am7', 'Bm7b5', 'Cmaj7', 'Dm7', 'Em7', 'Fmaj7', 'G7'])
+  assert.deepEqual(diatonicChords(db, 'triads').map(({ name }) => name), ['Db', 'Ebm', 'Fm', 'Gb', 'Ab', 'Bbm', 'Cdim'])
+  const extensions = diatonicChords(c, 'extensions')
+  assert.ok(extensions.some(({ name, role }) => name === 'G13' && role === 'V13'))
+  assert.ok(extensions.some(({ name, role }) => name === 'Fmaj13#11' && role === 'IVmaj13♯11'))
+  assert.ok(!extensions.some(({ name }) => name === 'Fmaj13'))
+  assert.ok(!diatonicChords(a, 'extensions').some(({ name }) => name === 'E7b9'))
+  for (const key of KEYS) {
+    for (const family of ['triads', 'sevenths', 'extensions'] as const) {
+      for (const { name, role } of diatonicChords(key, family)) {
+        assert.equal(chordRole(name, key), role, `${name} in ${formatKey(key)}`)
+      }
+    }
+  }
+})
+
+test('extended chords receive diatonic, borrowed, and secondary roles', () => {
+  const c = { tonic: 0, mode: 'major' } as const
+  assert.equal(chordRole('Dm11', c), 'ii11')
+  assert.equal(chordRole('D7sus4', c), 'ii7sus4')
+  assert.equal(chordRole('E7b9', { tonic: 9, mode: 'minor' }), 'V7♭9')
+  assert.deepEqual(analyzeHarmony('Cmaj9#11', c), [{ kind: 'borrowed', role: 'Imaj9♯11', sources: ['C Lydian'] }])
+  assert.deepEqual(analyzeHarmony('D9', c, 'G13'), [
+    { kind: 'secondary', role: 'V9/V', target: 'G13' },
+    { kind: 'borrowed', role: 'II9', sources: ['C Lydian'] },
+  ])
 })

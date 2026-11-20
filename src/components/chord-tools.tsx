@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Copy, Guitar, Music2, Plus, RotateCcw, Trash
 import { analyzeHarmony, compatibleKeys, detectChords, formatKey, matchingChordSuggestion, MUTED_SHAPE, parseChord, soundingNotes } from '../lib/music'
 import type { Key, Shape, TransposeStep, Tuning } from '../lib/music'
 import type { Chord } from '../lib/notebook'
+import type { VoicingDraft } from './voicing-finder'
 import { ShapeEditor, type ShapeEditorControls } from './shape-editor'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -51,16 +52,17 @@ function ToolHeader({ editing, onClose, titleId }: { editing?: boolean; onClose:
   )
 }
 
-export function Visualiser({ musicalKey, tuning, onAdd, onClose, ...editorControls }: ShapeEditorControls & {
+export function Visualiser({ musicalKey, tuning, initialVoicing, onAdd, onClose, ...editorControls }: ShapeEditorControls & {
   musicalKey: Key | null
   tuning: Tuning
+  initialVoicing?: VoicingDraft
   onAdd: (name: string, shape: Shape) => void
   onClose: () => void
 }) {
   const id = useId()
-  const [shape, setShape] = useState<Shape>(MUTED_SHAPE)
+  const [shape, setShape] = useState<Shape>(initialVoicing?.shape ?? MUTED_SHAPE)
   const [valid, setValid] = useState(true)
-  const [choice, setChoice] = useState<string | null>(null)
+  const [choice, setChoice] = useState<string | null>(initialVoicing?.name ?? null)
   const [manualName, setManualName] = useState<string | null>(null)
   const notes = soundingNotes(shape, musicalKey, tuning, editorControls.accidentalSpelling)
   const suggestions = detectChords(shape, musicalKey, tuning, editorControls.accidentalSpelling)
@@ -123,7 +125,8 @@ export function Visualiser({ musicalKey, tuning, onAdd, onClose, ...editorContro
 const UNNAMED_CHORD = 'Unnamed chord'
 
 export function ChordEditor({
-  chord, index, count, musicalKey, nextChordName, tuning, onChange, onClose, onDuplicate, onMove, onRemove, ...editorControls
+  chord, index, count, musicalKey, nextChordName, tuning, onChange, onClose, onDuplicate, onMove, onRemove,
+  onFindVoicings, ...editorControls
 }: ShapeEditorControls & {
   chord: Chord
   index: number
@@ -136,6 +139,7 @@ export function ChordEditor({
   onDuplicate: () => void
   onMove: (offset: number) => void
   onRemove: () => void
+  onFindVoicings: (trigger: HTMLButtonElement) => void
 }) {
   const id = useId()
   const [nameDraft, setNameDraft] = useState<string | null>(null)
@@ -160,16 +164,23 @@ export function ChordEditor({
           onChange={changeShape} {...editorControls} />
         <div className="tool-details">
           <div className="editor-position">Chord {index + 1} of {count}</div>
-          <label className="stacked-field">
-            <span>Chord name</span>
-            <Input value={nameDraft ?? chord.name} aria-invalid={invalidName || undefined}
+          <div className="stacked-field">
+            <div className="field-heading">
+              <label htmlFor={`${id}-name`}>Chord name</label>
+              {!invalidName && parseChord(chord.name) && (
+                <Button type="button" variant="outline" size="sm" onClick={(event) => onFindVoicings(event.currentTarget)}>
+                  Find voicings
+                </Button>
+              )}
+            </div>
+            <Input id={`${id}-name`} value={nameDraft ?? chord.name} aria-invalid={invalidName || undefined}
               aria-describedby={invalidName ? `${id}-name-error` : undefined} onBlur={() => { if (!invalidName) setNameDraft(null) }}
               autoComplete="off" spellCheck={false} onChange={(event) => {
                 const name = event.target.value
                 setNameDraft(name)
                 if (name.trim()) onChange({ name: name.trim() })
               }} />
-          </label>
+          </div>
           {invalidName && <p id={`${id}-name-error`} className="field-error">Enter a name for this chord.</p>}
           {chord.name === UNNAMED_CHORD && <p className="field-hint">Enter a name for this shape.</p>}
           <Harmony name={chord.name} musicalKey={musicalKey} nextChordName={nextChordName} hasManualRole={Boolean(chord.manualRole)} />

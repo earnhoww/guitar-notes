@@ -29,7 +29,11 @@ Use **Tuning** to select a preset or enter six open-string notes with octaves, f
 
 Choose a suggested chord or enter your own name, then add it to the progression. Select a progression card to edit, duplicate, remove, or move it. A manual role takes priority until you reset it. The example becomes part of your notebook when you edit it.
 
-With a key selected, the analysis shows possible borrowings from parallel modes. It also checks whether a chromatic major chord or dominant seventh leads to a diatonic chord, as in D7 → G in C major. Open **Borrowed chords to try** below the progression to browse chord names by source scale.
+With a key selected, open **Diatonic chords** below the progression to browse triads, sevenths, and extensions in the major or natural minor scale. **Borrowed chords to try** lists chords by parallel source scale. The analysis also looks for secondary dominants, as in D9 → G in C major.
+
+Chord detection covers power chords, sixths and 6/9 chords, added notes, suspended chords, and extended and altered sevenths such as maj9, m11, 13, and 7♭9. Expanded voicings can omit some tones, such as the perfect fifth and lower extensions, to fit the guitar.
+
+Choose a diatonic or borrowed chord, or select **Find voicings** in the chord editor, to see alternate fingerings in your tuning. Select an option to preview it on the full fretboard and use **Play chord** to hear it before applying it.
 
 Use **Transpose −1 / +1** to move the current shape by one semitone within frets 0–24. The chord editor updates the name when it recognises the edited shape. Use **Marker labels** to view fret numbers, chord degrees, or note names. The sidebar toggle beside **Notebook** gives the fretboard more room.
 

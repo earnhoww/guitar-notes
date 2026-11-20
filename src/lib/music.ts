@@ -1,3 +1,5 @@
+import { chordDefinition, qualities, type ChordDefinition, type Quality } from './chord-qualities.ts'
+
 export type Fret = number | null
 export type Shape = [Fret, Fret, Fret, Fret, Fret, Fret]
 export type TransposeStep = -1 | 1
@@ -51,27 +53,6 @@ export function transposeShape(shape: Shape, step: TransposeStep): Shape | null 
   const shifted: Shape = [sixth, fifth, fourth, third, second, first]
   return shifted.every(isFret) ? shifted : null
 }
-
-type Quality = 'major' | 'minor' | 'dim' | 'aug' | 'sus2' | 'sus4' | 'major7' | 'minor7' |
-  'dominant7' | 'halfDim7' | 'dim7' | 'minorMajor7' | 'aug7' | 'augMajor7' | 'major6'
-
-const qualities: { quality: Quality; suffix: string; intervals: number[]; aliases: string[] }[] = [
-  { quality: 'major', suffix: '', intervals: [0, 4, 7], aliases: ['maj', 'M'] },
-  { quality: 'minor', suffix: 'm', intervals: [0, 3, 7], aliases: ['min', '-'] },
-  { quality: 'dim', suffix: 'dim', intervals: [0, 3, 6], aliases: ['°', 'o'] },
-  { quality: 'aug', suffix: 'aug', intervals: [0, 4, 8], aliases: ['+'] },
-  { quality: 'sus2', suffix: 'sus2', intervals: [0, 2, 7], aliases: [] },
-  { quality: 'sus4', suffix: 'sus4', intervals: [0, 5, 7], aliases: ['sus'] },
-  { quality: 'major7', suffix: 'maj7', intervals: [0, 4, 7, 11], aliases: ['M7', 'Δ', 'Δ7'] },
-  { quality: 'minor7', suffix: 'm7', intervals: [0, 3, 7, 10], aliases: ['min7', '-7'] },
-  { quality: 'dominant7', suffix: '7', intervals: [0, 4, 7, 10], aliases: ['dom7'] },
-  { quality: 'halfDim7', suffix: 'm7b5', intervals: [0, 3, 6, 10], aliases: ['ø', 'ø7', 'min7b5'] },
-  { quality: 'dim7', suffix: 'dim7', intervals: [0, 3, 6, 9], aliases: ['°7', 'o7'] },
-  { quality: 'minorMajor7', suffix: 'mMaj7', intervals: [0, 3, 7, 11], aliases: ['m(maj7)', 'mM7', 'minmaj7'] },
-  { quality: 'aug7', suffix: 'aug7', intervals: [0, 4, 8, 10], aliases: ['+7', '7#5'] },
-  { quality: 'augMajor7', suffix: 'augMaj7', intervals: [0, 4, 8, 11], aliases: ['maj7#5', '+maj7'] },
-  { quality: 'major6', suffix: '6', intervals: [0, 4, 7, 9], aliases: ['maj6', 'M6'] },
-]
 
 const majorDegrees = [
   [0, 'major', 'I', 'major7', 'Imaj7'],
@@ -127,7 +108,7 @@ function noteOffset(letter: string, accidental: string) {
   return naturalPitches[letter.toUpperCase()] + (accidental === '#' ? 1 : accidental === 'b' ? -1 : 0)
 }
 
-function midiAtFret(openNote: string, fret: number) {
+export function midiAtFret(openNote: string, fret: number) {
   const octave = Number(openNote.slice(-1))
   return (octave + 1) * 12 + noteOffset(openNote[0], openNote.slice(1, -1)) + fret
 }
@@ -146,32 +127,39 @@ export function soundingNotes(shape: Shape, key?: Key | null, tuning = STANDARD_
 
 export function detectChords(shape: Shape, key?: Key | null, tuning = STANDARD_TUNING, spelling?: AccidentalSpelling) {
   const notes = midiNotes(shape, tuning)
-  if (notes.length < 3) return []
   const pitches = new Set(notes.map(pitchClass))
+  if (pitches.size < 2) return []
   const bass = pitchClass(Math.min(...notes))
   const roots = [bass, ...[...pitches].filter((pitch) => pitch !== bass)]
-  return roots.flatMap((root) => qualities
-    .filter(({ intervals }) => pitches.size === intervals.length &&
-      intervals.every((interval) => pitches.has(pitchClass(root + interval))))
-    .map(({ suffix }) => {
-      const inversion = bass === root ? '' : `/${namePitch(bass, key, spelling)}`
-      return `${namePitch(root, key, spelling)}${suffix}${inversion}`
-    }))
+  const matches = roots.flatMap((root) => {
+    const inversion = bass === root ? '' : `/${namePitch(bass, key, spelling)}`
+    return qualities.flatMap(({ intervals, optional, suffix }) => {
+      const omitted = intervals.length - pitches.size
+      if (omitted < 0 || omitted > (optional?.length ?? 0)) return []
+      const missing = intervals.filter((interval) => !pitches.has(pitchClass(root + interval)))
+      if (missing.length !== omitted || missing.some((interval) => !optional?.includes(interval))) return []
+      return [{ name: `${namePitch(root, key, spelling)}${suffix}${inversion}`, omitted }]
+    })
+  })
+  return matches.sort((left, right) => left.omitted - right.omitted).map(({ name }) => name)
 }
 
 export function parseChord(name: string) {
-  const match = /^([A-Ga-g])([#b]?)([^/]*)(?:\/([A-Ga-g])([#b]?))?$/.exec(
+  const match = /^([A-Ga-g])([#b]?)(.*?)(?:\/([A-Ga-g])([#b]?))?$/.exec(
     name.trim().replaceAll('♯', '#').replaceAll('♭', 'b').replace(/\s+/g, ''),
   )
   if (!match) return null
-  const [, letter, accidental, suffix, bassLetter, bassAccidental] = match
-  const type = qualities.find((entry) => entry.suffix === suffix || entry.aliases.includes(suffix)) ??
-    qualities.find((entry) => entry.suffix.toLowerCase() === suffix.toLowerCase())
+  const [, letter, accidental, writtenSuffix, bassLetter, bassAccidental] = match
+  const suffix = writtenSuffix.replace(/\(([^()]+)\)/g, '$1')
+  const type = qualities.find((entry) => entry.suffix === suffix || entry.aliases?.includes(suffix)) ??
+    qualities.find((entry) => entry.suffix.toLowerCase() === suffix.toLowerCase() ||
+      entry.aliases?.some((alias) => alias.toLowerCase() === suffix.toLowerCase()))
   if (!type) return null
   const root = pitchClass(noteOffset(letter, accidental))
   const bass = bassLetter ? pitchClass(noteOffset(bassLetter, bassAccidental)) : root
   if (!type.intervals.includes(pitchClass(bass - root))) return null
-  return { root, bass, quality: type.quality }
+  const requiredIntervals = type.intervals.filter((interval) => !type.optional?.includes(interval))
+  return { root, bass, quality: type.quality, intervals: type.intervals, requiredIntervals, slashBass: Boolean(bassLetter) }
 }
 
 export function matchingChordSuggestion(suggestions: string[], name: string, shift: TransposeStep | 0 = 0) {
@@ -190,11 +178,12 @@ const CHROMATIC_DEGREES = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭
 export function degreeAtFret(openNote: string, fret: number, chord: NonNullable<ReturnType<typeof parseChord>>) {
   const interval = pitchClass(midiAtFret(openNote, fret) - chord.root)
   if (interval === 8 && chord.quality.startsWith('aug')) return '♯5'
-  if (interval === 9 && chord.quality === 'dim7') return '♭♭7'
-  return CHROMATIC_DEGREES[interval]
+  return chordDefinition(chord.quality).markers?.[interval] ?? CHROMATIC_DEGREES[interval]
 }
 
-function roleInKey(chord: { root: number; quality: Quality }, key: Key) {
+type RootedChord = { root: number; quality: Quality }
+
+function basicRoleInKey(chord: RootedChord, key: Key) {
   const degree = pitchClass(chord.root - key.tonic)
   if (key.mode === 'minor' && degree === 7) {
     if (chord.quality === 'major') return 'V'
@@ -206,14 +195,53 @@ function roleInKey(chord: { root: number; quality: Quality }, key: Key) {
   return null
 }
 
+const majorScale = majorDegrees.map(([interval]) => interval)
+const naturalMinorScale = minorDegrees.map(([interval]) => interval)
+const harmonicMinorScale = [0, 2, 3, 5, 7, 8, 11]
+
+function fitsScale(chord: RootedChord, key: Key, intervals: readonly number[]) {
+  return chordDefinition(chord.quality).intervals.every((interval) =>
+    intervals.includes(pitchClass(chord.root - key.tonic + interval)),
+  )
+}
+
+function extendedRole(role: string, definition: ChordDefinition) {
+  return `${role.replace(/(?:maj|ø)?7$|°$/, '')}${definition.roman}`
+}
+
+function matchesBase(base: NonNullable<ChordDefinition['base']>, quality: Quality) {
+  if (base === 'triad') return chordDefinition(quality).intervals.length === 3
+  if (base === 'minorOrDominant7') return quality === 'minor7' || quality === 'dominant7'
+  return base === quality
+}
+
+function roleInKey(chord: RootedChord, key: Key) {
+  const basic = basicRoleInKey(chord, key)
+  const definition = chordDefinition(chord.quality)
+  const { base: chordBase } = definition
+  if (basic || !chordBase) return basic
+  const degrees = key.mode === 'major' ? majorDegrees : minorDegrees
+  const degree = pitchClass(chord.root - key.tonic)
+  const degreeInfo = degrees.find(([interval]) => interval === degree)
+  const minorDominant = key.mode === 'minor' && degree === 7
+  const base = [degreeInfo?.[1], degreeInfo?.[3], ...(minorDominant ? ['major', 'dominant7'] as const : [])]
+    .find((quality) => quality && matchesBase(chordBase, quality))
+  if (!base) return null
+  const role = basicRoleInKey({ root: chord.root, quality: base }, key)
+  const intervals = key.mode === 'major' ? majorScale : naturalMinorScale
+  const fitsMinorDominant = minorDominant && (base === 'major' || base === 'dominant7') && fitsScale(chord, key, harmonicMinorScale)
+  return role && (fitsScale(chord, key, intervals) || fitsMinorDominant) ?
+    extendedRole(role, definition) : null
+}
+
 export function chordRole(name: string, key: Key | null) {
   const chord = parseChord(name)
   return key && chord ? roleInKey(chord, key) : null
 }
 
 const parallelScales = [
-  { name: 'major', intervals: majorDegrees.map(([interval]) => interval) },
-  { name: 'minor', intervals: minorDegrees.map(([interval]) => interval) },
+  { name: 'major', intervals: majorScale },
+  { name: 'minor', intervals: naturalMinorScale },
   { name: 'Dorian', intervals: [0, 2, 3, 5, 7, 9, 10] },
   { name: 'Phrygian', intervals: [0, 1, 3, 5, 7, 8, 10] },
   { name: 'Lydian', intervals: [0, 2, 4, 6, 7, 9, 11] },
@@ -234,6 +262,7 @@ const romanNotation: Partial<Record<Quality, { lower: boolean; suffix: string }>
 
 const scaleChords = parallelScales.map(({ name, intervals }) => ({
   name,
+  intervals,
   chords: intervals.flatMap((interval, degree) => {
     const tones = [0, 2, 4, 6].map((step) => pitchClass(intervals[(degree + step) % intervals.length] - interval))
     const accidental = interval < majorDegrees[degree][0] ? '♭' : interval > majorDegrees[degree][0] ? '♯' : ''
@@ -250,25 +279,48 @@ const scaleChords = parallelScales.map(({ name, intervals }) => ({
   }),
 }))
 
-export type BorrowedChord = { name: string; role: string; sources: string[] }
+type ChordChoice = { name: string; role: string }
+export type DiatonicChordFamily = 'triads' | 'sevenths' | 'extensions'
+export type BorrowedChord = ChordChoice & { sources: string[] }
 
-export function borrowedChords(key: Key, match?: { root: number; quality: Quality }): BorrowedChord[] {
+export function diatonicChords(key: Key, family: DiatonicChordFamily): ChordChoice[] {
+  const degrees = key.mode === 'major' ? majorDegrees : minorDegrees
+  const intervals = key.mode === 'major' ? majorScale : naturalMinorScale
+  return degrees.flatMap(([interval, triad, triadRole, seventh, seventhRole]) => {
+    const root = pitchClass(key.tonic + interval)
+    const note = namePitch(root, key)
+    if (family === 'triads') return [{ name: `${note}${chordDefinition(triad).suffix}`, role: triadRole }]
+    if (family === 'sevenths') return [{ name: `${note}${chordDefinition(seventh).suffix}`, role: seventhRole }]
+    return qualities.flatMap(({ quality, suffix, stackedExtension }) => {
+      if (!stackedExtension || !fitsScale({ root, quality }, key, intervals)) return []
+      const role = roleInKey({ root, quality }, key)
+      return role ? [{ name: `${note}${suffix}`, role }] : []
+    })
+  })
+}
+
+export function borrowedChords(key: Key, match?: RootedChord): BorrowedChord[] {
+  if (match && roleInKey(match, key)) return []
+  const definition = match && chordDefinition(match.quality)
   const [tonicName] = formatKey(key).split(' ')
   const candidates = new Map<string, BorrowedChord & { interval: number }>()
   for (const scale of scaleChords) {
     if (scale.name === key.mode) continue
+    if (match && definition?.base && !fitsScale(match, key, scale.intervals)) continue
     const source = `${tonicName} ${scale.name}`
     for (const chord of scale.chords) {
       const root = pitchClass(key.tonic + chord.interval)
-      if (match && (match.root !== root || match.quality !== chord.quality)) continue
-      if (roleInKey({ root, quality: chord.quality }, key)) continue
-      const id = `${root}:${chord.quality}:${chord.role}`
+      const base = definition?.base
+      if (match && (match.root !== root || (base ? !matchesBase(base, chord.quality) : match.quality !== chord.quality))) continue
+      if (!match && roleInKey({ root, quality: chord.quality }, key)) continue
+      const role = base && definition ? extendedRole(chord.role, definition) : chord.role
+      const id = `${root}:${match?.quality ?? chord.quality}:${role}`
       const existing = candidates.get(id)
       if (existing) {
         existing.sources.push(source)
       } else {
         const note = spellScaleDegree(tonicName, chord.degree, root) ?? namePitch(root, key)
-        candidates.set(id, { name: `${note}${chord.suffix}`, role: chord.role, sources: [source], interval: chord.interval })
+        candidates.set(id, { name: `${note}${definition?.suffix ?? chord.suffix}`, role, sources: [source], interval: chord.interval })
       }
     }
   }
@@ -282,14 +334,18 @@ export type HarmonicRole =
   | { kind: 'borrowed'; role: string; sources: string[] }
   | { kind: 'secondary'; role: string; target: string }
 
-function secondaryDominant(chord: { root: number; quality: Quality }, key: Key, nextName: string): HarmonicRole | null {
-  if (chord.quality !== 'major' && chord.quality !== 'dominant7') return null
+function secondaryDominant(chord: RootedChord, key: Key, nextName: string): HarmonicRole | null {
+  const definition = chordDefinition(chord.quality)
+  const extended = definition.base === 'dominant7' && definition.intervals.includes(4)
+  if (chord.quality !== 'major' && chord.quality !== 'dominant7' && !extended) return null
   const target = parseChord(nextName)
   if (!target || target.root === key.tonic || pitchClass(chord.root - target.root) !== 7) return null
   const targetRole = roleInKey(target, key)
   if (!targetRole || target.quality === 'dim' || target.quality === 'halfDim7') return null
-  const targetDegree = targetRole.replace(/(?:maj)?7$/, '')
-  return { kind: 'secondary', role: `${chord.quality === 'dominant7' ? 'V7' : 'V'}/${targetDegree}`, target: nextName }
+  const targetDegree = /^[IViv]+/.exec(targetRole)?.[0]
+  if (!targetDegree) return null
+  const suffix = extended ? definition.roman : definition.suffix
+  return { kind: 'secondary', role: `V${suffix}/${targetDegree}`, target: nextName }
 }
 
 export function analyzeHarmony(name: string, key: Key | null, nextName?: string): HarmonicRole[] {
