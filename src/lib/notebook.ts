@@ -1,4 +1,4 @@
-import { isFret, type Key, type Shape } from './music.ts'
+import { isFret, isTuning, STANDARD_TUNING, type Key, type Shape, type Tuning } from './music.ts'
 
 export interface Chord {
   id: string
@@ -12,11 +12,14 @@ export interface Idea {
   title: string
   notes: string
   key: Key | null
+  tuning: Tuning
   chords: Chord[]
 }
 
+export const NOTEBOOK_VERSION = 2
+
 export interface Notebook {
-  version: 1
+  version: typeof NOTEBOOK_VERSION
   ideas: Idea[]
 }
 
@@ -25,6 +28,7 @@ export const EXAMPLE: Idea = {
   id: 'example-idea',
   title: 'Late night changes',
   key: { tonic: 0, mode: 'major' },
+  tuning: STANDARD_TUNING,
   notes: 'Let the top strings ring through the first three chords.\nPlay the Fm softly and leave a breath before going back to Cmaj7.',
   chords: [
     { id: 'example-c', name: 'Cmaj7', shape: [null, 3, 2, 0, 0, 0], manualRole: null },
@@ -42,7 +46,7 @@ export function makeId(): string {
 }
 
 export function newIdea(): Idea {
-  return { id: makeId(), title: 'Untitled idea', notes: '', key: null, chords: [] }
+  return { id: makeId(), title: 'Untitled idea', notes: '', key: null, tuning: STANDARD_TUNING, chords: [] }
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -63,11 +67,15 @@ function isChord(chord: unknown): chord is Chord {
     (chord.manualRole === null || hasText(chord.manualRole))
 }
 
-function isIdea(idea: unknown): idea is Idea {
+function isIdea(idea: unknown): idea is Omit<Idea, 'tuning'> {
   return isObject(idea) && hasText(idea.id) && hasText(idea.title) &&
     typeof idea.notes === 'string' && isKey(idea.key) &&
     Array.isArray(idea.chords) && idea.chords.every(isChord) &&
     new Set(idea.chords.map((chord) => chord.id)).size === idea.chords.length
+}
+
+function isTunedIdea(idea: unknown): idea is Idea {
+  return isObject(idea) && isTuning(idea.tuning) && isIdea(idea)
 }
 
 export function readNotebook(json: string): Notebook {
@@ -77,13 +85,18 @@ export function readNotebook(json: string): Notebook {
   } catch {
     throw new Error('The file is not valid JSON.')
   }
-  if (!isObject(value) || value.version !== 1) {
+  if (!isObject(value) || (value.version !== 1 && value.version !== NOTEBOOK_VERSION)) {
     throw new Error('This notebook backup version is unsupported.')
   }
-  if (!Array.isArray(value.ideas) || !value.ideas.every(isIdea)) {
-    throw new Error('The backup contains an invalid idea or chord.')
+  if (Array.isArray(value.ideas)) {
+    if (value.version === 1 && value.ideas.every(isIdea)) {
+      return { version: NOTEBOOK_VERSION, ideas: value.ideas.map((idea) => ({ ...idea, tuning: STANDARD_TUNING })) }
+    }
+    if (value.version === NOTEBOOK_VERSION && value.ideas.every(isTunedIdea)) {
+      return { version: NOTEBOOK_VERSION, ideas: value.ideas }
+    }
   }
-  return { version: 1, ideas: value.ideas }
+  throw new Error('The backup contains an invalid idea, chord, or tuning.')
 }
 
 export function mergeIdeas(current: Idea[], incoming: Idea[], createId = makeId) {

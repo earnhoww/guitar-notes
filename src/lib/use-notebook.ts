@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { EXAMPLE, readNotebook, STORAGE_KEY, type Notebook } from './notebook'
+import { EXAMPLE, NOTEBOOK_VERSION, readNotebook, STORAGE_KEY, type Notebook } from './notebook'
 
 type Snapshot = {
   notebook: Notebook
@@ -8,7 +8,7 @@ type Snapshot = {
 }
 
 function load(): Snapshot {
-  const empty: Notebook = { version: 1, ideas: [] }
+  const empty: Notebook = { version: NOTEBOOK_VERSION, ideas: [] }
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored === null) return { notebook: empty, showExample: true, issue: null }

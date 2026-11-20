@@ -2,11 +2,10 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { formatShape, MAX_FRET, MUTED_SHAPE, parseShape, STRINGS, type Fret, type Shape } from '../lib/music'
+import { formatShape, MAX_FRET, MUTED_SHAPE, parseShape, type Fret, type Shape, type Tuning } from '../lib/music'
 
 const FRETS_PER_PAGE = 6
 const COLUMNS = FRETS_PER_PAGE + 2
-const REVERSED_STRINGS = [...STRINGS].reverse()
 
 function pageOfShape(shape: Shape) {
   const fretted = shape.filter((fret): fret is number => fret !== null && fret > 0)
@@ -15,11 +14,12 @@ function pageOfShape(shape: Shape) {
 
 type ShapeEditorProps = {
   shape: Shape
+  tuning: Tuning
   onChange: (shape: Shape) => void
   onValidityChange?: (valid: boolean) => void
 }
 
-export function ShapeEditor({ shape, onChange, onValidityChange }: ShapeEditorProps) {
+export function ShapeEditor({ shape, tuning, onChange, onValidityChange }: ShapeEditorProps) {
   const fieldId = useId()
   const [text, setText] = useState<string | null>(null)
   const [page, setPage] = useState(() => pageOfShape(shape))
@@ -54,7 +54,7 @@ export function ShapeEditor({ shape, onChange, onValidityChange }: ShapeEditorPr
     let nextColumn = column
     switch (event.key) {
       case 'ArrowUp': nextRow = Math.max(0, row - 1); break
-      case 'ArrowDown': nextRow = Math.min(STRINGS.length - 1, row + 1); break
+      case 'ArrowDown': nextRow = Math.min(tuning.length - 1, row + 1); break
       case 'ArrowLeft': nextColumn = Math.max(0, column - 1); break
       case 'ArrowRight': nextColumn = Math.min(COLUMNS - 1, column + 1); break
       case 'Home': nextColumn = 0; break
@@ -68,7 +68,7 @@ export function ShapeEditor({ shape, onChange, onValidityChange }: ShapeEditorPr
   return (
     <div className="shape-editor">
       <div className="fret-controls">
-        <div className="tuning-caption">Standard tuning</div>
+        <div className="tuning-caption">Open strings</div>
         <div className="fret-pagination">
           <Button type="button" variant="ghost" size="icon-sm" title="Previous frets" aria-label="Previous frets"
             disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft /></Button>
@@ -84,13 +84,13 @@ export function ShapeEditor({ shape, onChange, onValidityChange }: ShapeEditorPr
           <span>0</span>
           {visibleFrets.map((fret) => <span key={fret}>{fret}</span>)}
         </div>
-        {REVERSED_STRINGS.map(({ label, octave }, row) => {
-          const string = STRINGS.length - 1 - row
+        {[...tuning].reverse().map((note, row) => {
+          const string = tuning.length - 1 - row
           const selectedFret = shape[string]
           const offscreen = selectedFret !== null && selectedFret !== 0 && (selectedFret < start || selectedFret > end)
           return (
-            <div className="fret-row" key={octave + label}>
-              <span className="string-label" aria-hidden="true">{label}<sub>{octave}</sub></span>
+            <div className="fret-row" key={string}>
+              <span className="string-label" aria-hidden="true">{note.slice(0, -1)}<sub>{note.slice(-1)}</sub></span>
               {columns.map((fret, column) => {
                 const cell = row * COLUMNS + column
                 const pressed = fret === selectedFret
@@ -101,7 +101,7 @@ export function ShapeEditor({ shape, onChange, onValidityChange }: ShapeEditorPr
                     data-first={column === 2 ? 'true' : undefined}
                     data-nut={column === 2 && start === 1 ? 'true' : undefined}
                     data-last={column === COLUMNS - 1 ? 'true' : undefined}
-                    aria-label={`${label}${octave} string, ${action}${fret === null && offscreen ? `, currently at fret ${selectedFret}` : ''}`}
+                    aria-label={`String ${row + 1}, ${note}, ${action}${fret === null && offscreen ? `, currently at fret ${selectedFret}` : ''}`}
                     aria-pressed={pressed} tabIndex={activeCell === cell ? 0 : -1}
                     onFocus={() => setActiveCell(cell)} onKeyDown={(event) => moveFocus(event, row, column)}
                     onClick={() => pickFret(string, fret)}>
@@ -129,7 +129,7 @@ export function ShapeEditor({ shape, onChange, onValidityChange }: ShapeEditorPr
           aria-invalid={invalid || undefined} aria-describedby={`${fieldId}-hint`} onChange={(event) => handleText(event.target.value)}
           onBlur={() => { if (!invalid) setText(null) }} data-shape-input />
         <p id={`${fieldId}-hint`} className={invalid ? 'field-error' : 'field-hint'}>
-          {invalid ? `Enter six positions, using x or frets 0–${MAX_FRET}.` : 'Low E to high E · x muted · 0 open'}
+          {invalid ? `Enter six positions, using x or frets 0–${MAX_FRET}.` : '6th to 1st string · x muted · 0 open'}
         </p>
       </div>
     </div>

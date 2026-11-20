@@ -1,17 +1,11 @@
 export type Fret = number | null
 export type Shape = [Fret, Fret, Fret, Fret, Fret, Fret]
+export type Tuning = readonly [string, string, string, string, string, string]
 export type Key = { tonic: number; mode: 'major' | 'minor' }
 
 export const MAX_FRET = 24
 export const MUTED_SHAPE: Shape = [null, null, null, null, null, null]
-export const STRINGS = [
-  { label: 'E', octave: 2, midi: 40 },
-  { label: 'A', octave: 2, midi: 45 },
-  { label: 'D', octave: 3, midi: 50 },
-  { label: 'G', octave: 3, midi: 55 },
-  { label: 'B', octave: 3, midi: 59 },
-  { label: 'E', octave: 4, midi: 64 },
-] as const
+export const STANDARD_TUNING: Tuning = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4']
 
 const sharpNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const flatNames = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
@@ -25,10 +19,22 @@ export function isFret(fret: unknown): fret is Fret {
   return fret === null || (typeof fret === 'number' && Number.isInteger(fret) && fret >= 0 && fret <= MAX_FRET)
 }
 
+export function isTuning(value: unknown): value is Tuning {
+  return Array.isArray(value) && value.length === STANDARD_TUNING.length &&
+    value.every((note) => typeof note === 'string' && /^[A-G][#b]?[0-8]$/.test(note))
+}
+
+export function parseTuning(value: string): Tuning | null {
+  const notes = value.trim().split(/\s+/).map((note) =>
+    note.slice(0, 1).toUpperCase() + note.slice(1).toLowerCase().replaceAll('♯', '#').replaceAll('♭', 'b'),
+  )
+  return isTuning(notes) ? notes : null
+}
+
 export function parseShape(value: string): Shape | null {
   const input = value.trim().toLowerCase()
   const tokens = /\s/.test(input) ? input.split(/\s+/) : [...input]
-  if (tokens.length !== STRINGS.length || tokens.some((token) => !/^(x|\d{1,2})$/.test(token))) return null
+  if (tokens.length !== STANDARD_TUNING.length || tokens.some((token) => !/^(x|\d{1,2})$/.test(token))) return null
   const frets = tokens.map((token) => token === 'x' ? null : Number(token))
   return frets.every(isFret) ? frets as Shape : null
 }
@@ -100,16 +106,25 @@ function namePitch(pitch: number, key?: Key | null) {
   return letter + (accidental === 1 ? '#' : accidental === 11 ? 'b' : '')
 }
 
-function playedNotes(shape: Shape) {
-  return shape.flatMap((fret, string) => fret === null ? [] : [STRINGS[string].midi + fret])
+function noteOffset(letter: string, accidental: string) {
+  return naturalPitches[letter.toUpperCase()] + (accidental === '#' ? 1 : accidental === 'b' ? -1 : 0)
 }
 
-export function soundingNotes(shape: Shape, key?: Key | null) {
-  return playedNotes(shape).map((midi) => namePitch(pitchClass(midi), key))
+function playedNotes(shape: Shape, tuning: Tuning) {
+  return shape.flatMap((fret, string) => {
+    if (fret === null) return []
+    const note = tuning[string]
+    const octave = Number(note.slice(-1))
+    return [(octave + 1) * 12 + noteOffset(note[0], note.slice(1, -1)) + fret]
+  })
 }
 
-export function detectChords(shape: Shape, key?: Key | null) {
-  const notes = playedNotes(shape)
+export function soundingNotes(shape: Shape, key?: Key | null, tuning = STANDARD_TUNING) {
+  return playedNotes(shape, tuning).map((midi) => namePitch(pitchClass(midi), key))
+}
+
+export function detectChords(shape: Shape, key?: Key | null, tuning = STANDARD_TUNING) {
+  const notes = playedNotes(shape, tuning)
   if (notes.length < 3) return []
   const pitches = new Set(notes.map(pitchClass))
   const bass = pitchClass(Math.min(...notes))
@@ -123,10 +138,6 @@ export function detectChords(shape: Shape, key?: Key | null) {
     }))
 }
 
-function parsePitch(letter: string, accidental: string) {
-  return pitchClass(naturalPitches[letter.toUpperCase()] + (accidental === '#' ? 1 : accidental === 'b' ? -1 : 0))
-}
-
 export function parseChord(name: string) {
   const match = /^([A-Ga-g])([#b]?)([^/]*)(?:\/([A-Ga-g])([#b]?))?$/.exec(
     name.trim().replaceAll('♯', '#').replaceAll('♭', 'b').replace(/\s+/g, ''),
@@ -136,8 +147,8 @@ export function parseChord(name: string) {
   const type = qualities.find((entry) => entry.suffix === suffix || entry.aliases.includes(suffix)) ??
     qualities.find((entry) => entry.suffix.toLowerCase() === suffix.toLowerCase())
   if (!type) return null
-  const root = parsePitch(letter, accidental)
-  const bass = bassLetter ? parsePitch(bassLetter, bassAccidental) : root
+  const root = pitchClass(noteOffset(letter, accidental))
+  const bass = bassLetter ? pitchClass(noteOffset(bassLetter, bassAccidental)) : root
   if (!type.intervals.includes(pitchClass(bass - root))) return null
   return { root, quality: type.quality }
 }

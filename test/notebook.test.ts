@@ -1,16 +1,28 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { EXAMPLE, mergeIdeas, readNotebook } from '../src/lib/notebook.ts'
+import { STANDARD_TUNING } from '../src/lib/music.ts'
+import { EXAMPLE, mergeIdeas, NOTEBOOK_VERSION, readNotebook } from '../src/lib/notebook.ts'
 
-test('a backup round-trips ideas, chord order, exact positions, and manual roles', () => {
-  const backup = { version: 1, ideas: [EXAMPLE] }
+test('a backup round-trips tuning, chord order, exact positions, and manual roles', () => {
+  const tunedIdea = { ...EXAMPLE, tuning: ['D2', 'A2', 'D3', 'G3', 'A3', 'D4'] }
+  const backup = { version: NOTEBOOK_VERSION, ideas: [EXAMPLE, { ...tunedIdea, id: 'dadgad' }] }
   assert.deepEqual(readNotebook(JSON.stringify(backup)), backup)
 })
 
-test('validation rejects an entire backup containing an invalid idea or chord', () => {
+test('version 1 ideas load with standard tuning and retain their chords', () => {
+  const { tuning, ...legacyIdea } = EXAMPLE
+  assert.equal(tuning, STANDARD_TUNING)
+  const backup = readNotebook(JSON.stringify({ version: 1, ideas: [legacyIdea] }))
+  assert.deepEqual(backup, { version: NOTEBOOK_VERSION, ideas: [EXAMPLE] })
+})
+
+test('validation rejects an entire backup containing an invalid idea, chord, or tuning', () => {
   const invalidIdea = { ...EXAMPLE, chords: [{ ...EXAMPLE.chords[0], shape: [0, 0, 0, 0, 0, 25] }] }
-  assert.throws(() => readNotebook(JSON.stringify({ version: 1, ideas: [EXAMPLE, invalidIdea] })), /invalid idea or chord/)
-  assert.throws(() => readNotebook('{"version":2,"ideas":[]}'), /version is unsupported/)
+  const invalidTuning = { ...EXAMPLE, tuning: ['D2', 'A2', 'D3', 'G3', 'B3', 'E'] }
+  for (const invalid of [invalidIdea, invalidTuning]) {
+    assert.throws(() => readNotebook(JSON.stringify({ version: NOTEBOOK_VERSION, ideas: [EXAMPLE, invalid] })), /invalid idea, chord, or tuning/)
+  }
+  assert.throws(() => readNotebook('{"version":3,"ideas":[]}'), /version is unsupported/)
   assert.throws(() => readNotebook('{"version":'), /not valid JSON/)
 })
 

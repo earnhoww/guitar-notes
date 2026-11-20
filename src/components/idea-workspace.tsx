@@ -4,6 +4,7 @@ import { chordRole, formatKey, KEYS, type Key, type Shape } from '../lib/music'
 import { makeId, type Chord, type Idea } from '../lib/notebook'
 import { ChordDiagram } from './chord-diagram'
 import { ChordEditor, Visualiser } from './chord-tools'
+import { TuningControl } from './tuning-control'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
 
@@ -82,26 +83,30 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
           <Button variant="ghost" size="icon-sm" aria-label="Rename idea" title="Rename idea" onClick={onRename}><Pencil /></Button>
         </div>
         <div className="idea-controls">
-          <div className="key-control">
-            <AudioLines size={17} aria-hidden="true" />
-            <label htmlFor={`${id}-key`}>Key</label>
-            <div className="key-select">
-              <select id={`${id}-key`} value={idea.key ? keyValue(idea.key) : ''}
-                onChange={(event) => {
-                  const key = KEYS.find((key) => keyValue(key) === event.target.value) ?? null
-                  onChange((current) => ({ ...current, key }))
-                }}>
-                <option value="">No key</option>
-                {(['major', 'minor'] as const).map((mode) => (
-                  <optgroup key={mode} label={mode === 'major' ? 'Major keys' : 'Minor keys'}>
-                    {KEYS.filter((key) => key.mode === mode).map((key) => (
-                      <option key={keyValue(key)} value={keyValue(key)}>{formatKey(key)}</option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-              <ChevronDown size={15} aria-hidden="true" />
+          <div className="idea-settings">
+            <div className="key-control">
+              <AudioLines size={17} aria-hidden="true" />
+              <label htmlFor={`${id}-key`}>Key</label>
+              <div className="key-select">
+                <select id={`${id}-key`} value={idea.key ? keyValue(idea.key) : ''}
+                  onChange={(event) => {
+                    const key = KEYS.find((key) => keyValue(key) === event.target.value) ?? null
+                    onChange((current) => ({ ...current, key }))
+                  }}>
+                  <option value="">No key</option>
+                  {(['major', 'minor'] as const).map((mode) => (
+                    <optgroup key={mode} label={mode === 'major' ? 'Major keys' : 'Minor keys'}>
+                      {KEYS.filter((key) => key.mode === mode).map((key) => (
+                        <option key={keyValue(key)} value={keyValue(key)}>{formatKey(key)}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <ChevronDown size={15} aria-hidden="true" />
+              </div>
             </div>
+            <TuningControl tuning={idea.tuning} hasChords={idea.chords.length > 0}
+              onChange={(tuning) => onChange((current) => ({ ...current, tuning }))} />
           </div>
           <div className="idea-actions">
             <Button ref={visualiserButton} variant="outline" className="open-visualiser" data-active={panel?.type === 'visualiser'}
@@ -166,7 +171,8 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
         {panel && (
           <div ref={panelContainer} className="panel-container">
             {selectedChord ? (
-              <ChordEditor key={selectedChord.id} chord={selectedChord} index={chordIndex} count={idea.chords.length} musicalKey={idea.key}
+              <ChordEditor key={selectedChord.id} chord={selectedChord} index={chordIndex} count={idea.chords.length}
+                musicalKey={idea.key} tuning={idea.tuning}
                 onClose={closePanel} onDuplicate={duplicateChord} onMove={moveChord}
                 onChange={(change) => onChange((current) => ({
                   ...current, chords: current.chords.map((chord) => chord.id === selectedChord.id ? { ...chord, ...change } : chord),
@@ -176,7 +182,7 @@ export function IdeaWorkspace({ idea, onChange, onRename, onDelete }: {
                   onChange((current) => ({ ...current, chords: current.chords.filter((chord) => chord.id !== selectedChord.id) }))
                   openPanel(adjacent ? { type: 'chord', id: adjacent.id } : { type: 'visualiser' })
                 }} />
-            ) : <Visualiser musicalKey={idea.key} onAdd={addChord} onClose={closePanel} />}
+            ) : <Visualiser musicalKey={idea.key} tuning={idea.tuning} onAdd={addChord} onClose={closePanel} />}
           </div>
         )}
       </div>

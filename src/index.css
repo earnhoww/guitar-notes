@@ -159,12 +159,15 @@ button[data-variant="outline"] { border-color: var(--line); }
 .idea-heading button, .delete-idea { color: var(--muted); }
 .delete-idea:hover, .remove-chord:hover { background: var(--rust-light); color: var(--rust); }
 .idea-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 19px; }
+.idea-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; }
 .key-control, .idea-actions { display: flex; align-items: center; gap: 9px; }
 .key-control > svg { color: var(--pine); }
 .key-control label { color: var(--muted); font-size: .875rem; font-weight: 650; }
 .key-select { position: relative; }
 .key-select select { height: 36px; appearance: none; padding: 0 30px 0 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font-size: .875rem; font-weight: 650; }
 .key-select svg { position: absolute; top: 11px; right: 8px; pointer-events: none; }
+.tuning-trigger { border-radius: 7px; font-weight: 650; }
+.tuning-trigger span { color: var(--muted); font-weight: 550; }
 .idea-actions { gap: 6px; }
 .open-visualiser[data-active="true"] { border-color: #cbd8cc; background: var(--sage); color: var(--pine); }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(21px, 2.4vw, 36px); align-items: start; }
@@ -304,6 +307,10 @@ button[data-variant="outline"] { border-color: var(--line); }
 .idea-dialog h2 { font-family: var(--serif); font-size: 2.15rem; font-weight: 400; }
 .idea-dialog [data-slot="dialog-footer"] { margin-top: 20px; }
 .dialog-field { margin-top: 16px; }
+.tuning-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
+.tuning-presets [aria-pressed="true"] { border-color: #a9c0ae; background: var(--sage); color: var(--pine); }
+.tuning-input { font-family: var(--mono); }
+.tuning-retune-note { margin-top: 10px; }
 
 @media (min-width: 1120px) {
   .workspace-grid[data-panel-open="true"] .chord-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(95px, 8vw, 140px), 1fr)); }

@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, Guitar, Music2, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { chordRole, compatibleKeys, detectChords, formatKey, MUTED_SHAPE, parseChord, soundingNotes } from '../lib/music'
-import type { Key, Shape } from '../lib/music'
+import type { Key, Shape, Tuning } from '../lib/music'
 import type { Chord } from '../lib/notebook'
 import { ShapeEditor } from './shape-editor'
 import { Button } from './ui/button'
@@ -43,8 +43,9 @@ function ToolHeader({ editing, onClose, titleId }: { editing?: boolean; onClose:
   )
 }
 
-export function Visualiser({ musicalKey, onAdd, onClose }: {
+export function Visualiser({ musicalKey, tuning, onAdd, onClose }: {
   musicalKey: Key | null
+  tuning: Tuning
   onAdd: (name: string, shape: Shape) => void
   onClose: () => void
 }) {
@@ -53,8 +54,8 @@ export function Visualiser({ musicalKey, onAdd, onClose }: {
   const [valid, setValid] = useState(true)
   const [choice, setChoice] = useState<string | null>(null)
   const [manualName, setManualName] = useState<string | null>(null)
-  const notes = soundingNotes(shape, musicalKey)
-  const suggestions = detectChords(shape, musicalKey)
+  const notes = soundingNotes(shape, musicalKey, tuning)
+  const suggestions = detectChords(shape, musicalKey, tuning)
   const suggested = choice && suggestions.includes(choice) ? choice : (suggestions[0] ?? '')
   const name = manualName ?? suggested
 
@@ -68,14 +69,14 @@ export function Visualiser({ musicalKey, onAdd, onClose }: {
       <ToolHeader onClose={onClose} titleId={id} />
       <div>
         <div className="tool-body">
-          <ShapeEditor shape={shape} onChange={changeShape} onValidityChange={setValid} />
+          <ShapeEditor shape={shape} tuning={tuning} onChange={changeShape} onValidityChange={setValid} />
           <section className="analysis-section" aria-label="Chord analysis">
             <div className="field-heading">
               <span className="field-label">Sounding notes</span>
               {notes.length > 0 && <span className="analysis-count">{notes.length} {notes.length === 1 ? 'string' : 'strings'}</span>}
             </div>
             {notes.length ? (
-              <ul className="note-list" aria-label="Notes from low E to high E">{notes.map((note, index) => <li key={index}>{note}</li>)}</ul>
+              <ul className="note-list" aria-label="Notes from 6th to 1st string">{notes.map((note, index) => <li key={index}>{note}</li>)}</ul>
             ) : <p className="note-placeholder"><Music2 size={15} aria-hidden="true" /> Pick a fret or open string to see its note.</p>}
             {suggestions.length > 0 && (
               <div className="suggestions">
@@ -108,11 +109,12 @@ export function Visualiser({ musicalKey, onAdd, onClose }: {
   )
 }
 
-export function ChordEditor({ chord, index, count, musicalKey, onChange, onClose, onDuplicate, onMove, onRemove }: {
+export function ChordEditor({ chord, index, count, musicalKey, tuning, onChange, onClose, onDuplicate, onMove, onRemove }: {
   chord: Chord
   index: number
   count: number
   musicalKey: Key | null
+  tuning: Tuning
   onChange: (change: Partial<Pick<Chord, 'name' | 'shape' | 'manualRole'>>) => void
   onClose: () => void
   onDuplicate: () => void
@@ -141,7 +143,7 @@ export function ChordEditor({ chord, index, count, musicalKey, onChange, onClose
             }} />
         </label>
         {invalidName && <p id={`${id}-name-error`} className="field-error">Enter a name for this chord.</p>}
-        <ShapeEditor shape={chord.shape} onChange={(shape) => onChange({ shape })} />
+        <ShapeEditor shape={chord.shape} tuning={tuning} onChange={(shape) => onChange({ shape })} />
         <div className="analysis-section">
           <div className="field-heading">
             <label htmlFor={`${id}-role`}>Manual role</label>
