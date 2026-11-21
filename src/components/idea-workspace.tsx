@@ -6,7 +6,7 @@ import { makeId, type Chord, type Idea } from '../lib/notebook'
 import type { PlaybackControls } from '../lib/use-chord-playback'
 import { BorrowedChordBrowser, DiatonicChordBrowser } from './chord-browser'
 import { ChordProgression } from './chord-progression'
-import { ChordEditor, Visualiser } from './chord-tools'
+import { ChordEditor, Visualiser, type VisualiserTab } from './chord-tools'
 import type { FretLabelMode } from './shape-editor'
 import { TuningControl } from './tuning-control'
 import { VoicingFinder, type VoicingDraft } from './voicing-finder'
@@ -30,6 +30,7 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
   onDelete: () => void
 }) {
   const [panel, setPanel] = useState<Panel>({ type: 'visualiser' })
+  const [visualiserTab, setVisualiserTab] = useState<VisualiserTab>('chords')
   const [labelMode, setLabelMode] = useState<FretLabelMode>('notes')
   const [voicingSearch, setVoicingSearch] = useState<VoicingSearch | null>(null)
   const visualiserButton = useRef<HTMLButtonElement>(null)
@@ -42,6 +43,7 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
   const editorControls = { labelMode, onLabelModeChange: setLabelMode, accidentalSpelling, onAccidentalSpellingChange, playback }
 
   function openPanel(next: Panel, focus: 'shape' | 'heading' = 'heading') {
+    if (next?.type === 'visualiser') setVisualiserTab('chords')
     setPanel((current) => next?.type === 'visualiser' && !next.voicing && current?.type === 'visualiser' ? current : next)
     if (next) {
       requestAnimationFrame(() => {
@@ -54,6 +56,7 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
   function closePanel() {
     setPanel(selectedChord ? { type: 'visualiser' } : null)
     if (selectedChord) {
+      setVisualiserTab('chords')
       const selected = cards.current?.querySelector<HTMLButtonElement>('.chord-card[aria-pressed="true"]')
       selected?.focus()
     } else {
@@ -173,7 +176,8 @@ export function IdeaWorkspace({ idea, accidentalSpelling, onAccidentalSpellingCh
                   openPanel(adjacent ? { type: 'chord', id: adjacent.id } : { type: 'visualiser' })
                 }} />
             ) : <Visualiser key={visualiserVoicing?.id} initialVoicing={visualiserVoicing}
-              musicalKey={idea.key} tuning={idea.tuning} {...editorControls}
+              musicalKey={idea.key} tuning={idea.tuning} chords={idea.chords} tab={visualiserTab} onTabChange={setVisualiserTab}
+              {...editorControls}
               onAdd={addChord} onClose={closePanel} onFindVoicings={openVoicings} />}
           </div>
         )}

@@ -3,8 +3,51 @@ import { test } from 'node:test'
 import {
   analyzeHarmony, borrowedChords, chordRole, chordVariations, compatibleKeys, degreeAtFret, detectChords, diatonicChords,
   formatKey, formatShape, KEYS, matchingChordSuggestion, midiNotes, minorDominantChords, MUTED_SHAPE, noteAtFret,
-  parseChord, parseShape, parseTuning, soundingNotes, transposeShape,
+  parseChord, parseShape, parseTuning, scaleFretboard, soundingNotes, STANDARD_TUNING, transposeShape,
 } from '../src/lib/music.ts'
+
+test('scale maps show open strings and all octaves through fret 24', () => {
+  const { notes, strings } = scaleFretboard({ tonic: 0, type: 'major' }, STANDARD_TUNING)
+  assert.deepEqual(notes.map(({ name }) => name), ['C', 'D', 'E', 'F', 'G', 'A', 'B'])
+  assert.ok(strings.every((string) => string.length === 25))
+  assert.deepEqual(strings[0].flatMap((note, fret) => note ? [fret] : []),
+    [0, 1, 3, 5, 7, 8, 10, 12, 13, 15, 17, 19, 20, 22, 24])
+  assert.deepEqual(strings[0].flatMap((note, fret) => note?.root ? [fret] : []), [8, 20])
+})
+
+test('alternate tuning moves positions and scale degrees retain their spelling', () => {
+  const dropD = parseTuning('D2 A2 D3 G3 B3 E4')!
+  const dMinor = scaleFretboard({ tonic: 2, type: 'minor' }, dropD)
+  assert.equal(dMinor.strings[0][0]?.degree, '1')
+  assert.equal(dMinor.strings[0][8]?.name, 'Bb')
+  assert.equal(dMinor.strings[0][11], null)
+
+  const harmonicMinor = scaleFretboard({ tonic: 8, type: 'harmonicMinor' }, STANDARD_TUNING)
+  assert.deepEqual(harmonicMinor.notes.map(({ name }) => name), ['G#', 'A#', 'B', 'C#', 'D#', 'E', 'F##'])
+  const majorPenta = scaleFretboard({ tonic: 0, type: 'majorPentatonic' }, STANDARD_TUNING)
+  assert.deepEqual(majorPenta.notes.map(({ degree }) => degree), ['1', '2', '3', '5', '6'])
+  const minorPenta = scaleFretboard({ tonic: 0, type: 'minorPentatonic' }, STANDARD_TUNING)
+  assert.deepEqual(minorPenta.notes.map(({ name }) => name), ['C', 'Eb', 'F', 'G', 'Bb'])
+})
+
+test('scale maps mark progression chord tones inside and outside the scale', () => {
+  const scale = { tonic: 0, type: 'major' } as const
+  const cmaj7 = { name: 'Cmaj7', shape: parseShape('x32000')! }
+  const fm = { name: 'Fm', shape: parseShape('xx3111')! }
+  const { strings } = scaleFretboard(scale, STANDARD_TUNING, cmaj7)
+  assert.deepEqual(strings[0].slice(0, 12).flatMap((note) => note?.chordTone ? [note.name] : []), ['E', 'G', 'B', 'C'])
+  assert.ok(strings[0][8]?.root && strings[0][8].chordTone)
+
+  const minorChord = scaleFretboard(scale, STANDARD_TUNING, fm)
+  assert.deepEqual(minorChord.strings[0][4], { name: 'Ab', degree: undefined, root: false, chordTone: true })
+  assert.equal(minorChord.strings[0][1]?.chordTone, true)
+
+  const custom = { name: 'Riff voicing', shape: parseShape('0xxxxx')! }
+  const dropD = parseTuning('D2 A2 D3 G3 B3 E4')!
+  const customChord = scaleFretboard(scale, dropD, custom)
+  assert.equal(customChord.strings[0][0]?.chordTone, true)
+  assert.equal(customChord.strings[0][2]?.chordTone, false)
+})
 
 test('compact and high-fret shapes preserve the six low-to-high positions', () => {
   assert.deepEqual(parseShape('x32000'), [null, 3, 2, 0, 0, 0])

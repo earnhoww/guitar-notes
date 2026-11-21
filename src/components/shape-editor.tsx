@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ChevronDown, RotateCcw } from 'lucide-react'
 import { ChordPlayback } from './chord-playback'
+import { Fretboard, FRETS, fretCellClass } from './fretboard'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import {
@@ -9,9 +10,7 @@ import {
 } from '../lib/music'
 import type { PlaybackControls } from '../lib/use-chord-playback'
 
-const FRETS = Array.from({ length: MAX_FRET }, (_, index) => index + 1)
 const POSITIONS = [null, 0, ...FRETS]
-const MARKED_FRETS = new Set([3, 5, 7, 9, 12, 15, 17, 19, 21, 24])
 
 function revealFret(board: HTMLDivElement | null, cell: HTMLButtonElement | null | undefined) {
   if (!board || !cell || board.scrollWidth <= board.clientWidth) return
@@ -124,6 +123,31 @@ export function ShapeEditor({
     buttons.current[nextRow * POSITIONS.length + nextColumn]?.focus()
   }
 
+  function renderCell(fret: Fret, string: number, row: number, column: number) {
+    const note = tuning[string]
+    const cell = row * POSITIONS.length + column
+    const pressed = fret === shape[string]
+    const marker = pressed ? markerLabel(note, fret) : ''
+    const action = fret === null ? 'mute' : fret === 0 ? 'open' : `fret ${fret}`
+    const markerDescription = !pressed || fret === null ? '' :
+      labelMode === 'notes' ? `, note ${marker}` : labelMode === 'degrees' && chord ? `, degree ${marker}` : ''
+
+    return (
+      <button key={column} type="button" disabled={!onChange} ref={(node) => { buttons.current[cell] = node }}
+        className={fretCellClass(fret)} data-open={fret === 0 ? 'true' : undefined} data-fret={fret ?? undefined}
+        aria-label={`String ${row + 1}, ${note}, ${action}${markerDescription}`}
+        aria-pressed={pressed} tabIndex={activeCell === cell ? 0 : -1}
+        onFocus={(event) => {
+          setActiveCell(cell)
+          if (column >= 2) revealFret(board.current, event.currentTarget)
+        }}
+        onKeyDown={(event) => moveFocus(event, row, column)}
+        onClick={() => pickFret(string, fret)}>
+        <span aria-hidden="true">{fret === null ? '×' : pressed ? marker : fret === 0 ? '○' : ''}</span>
+      </button>
+    )
+  }
+
   return (
     <>
       <div className="fret-surface">
@@ -159,53 +183,8 @@ export function ShapeEditor({
             </div>
           </div>
         </div>}
-        <div ref={board} className="fretboard" role={onChange ? 'group' : 'region'}
-          aria-label={onChange ? 'Guitar fretboard' : 'Guitar fretboard preview'} tabIndex={onChange ? undefined : 0}
-          aria-describedby={`${fieldId}-keyboard`} style={{ '--fret-count': MAX_FRET } as CSSProperties}>
-          <div className="fret-track" aria-hidden={onChange ? undefined : true}>
-            <div className="fret-header" aria-hidden="true">
-              <div className="fret-rail"><span /><span>×</span><span>0</span></div>
-              {FRETS.map((fret) => <span key={fret} data-marker={MARKED_FRETS.has(fret) || undefined}>{fret}</span>)}
-            </div>
-            {[...tuning].reverse().map((note, row) => {
-              const string = tuning.length - 1 - row
-              const selectedFret = shape[string]
-              const marker = markerLabel(note, selectedFret)
-              const cells = POSITIONS.map((fret, column) => {
-                const cell = row * POSITIONS.length + column
-                const pressed = fret === selectedFret
-                const action = fret === null ? 'mute' : fret === 0 ? 'open' : `fret ${fret}`
-                const markerDescription = !pressed || fret === null ? '' :
-                  labelMode === 'notes' ? `, note ${marker}` : labelMode === 'degrees' && chord ? `, degree ${marker}` : ''
-                return (
-                  <button key={column} type="button" disabled={!onChange} ref={(node) => { buttons.current[cell] = node }}
-                    className={column < 2 ? 'fret-cell string-action' : 'fret-cell fret-wire'}
-                    data-open={fret === 0 ? 'true' : undefined}
-                    data-fret={fret ?? undefined}
-                    aria-label={`String ${row + 1}, ${note}, ${action}${markerDescription}`}
-                    aria-pressed={pressed} tabIndex={activeCell === cell ? 0 : -1}
-                    onFocus={(event) => {
-                      setActiveCell(cell)
-                      if (column >= 2) revealFret(board.current, event.currentTarget)
-                    }}
-                    onKeyDown={(event) => moveFocus(event, row, column)}
-                    onClick={() => pickFret(string, fret)}>
-                    <span aria-hidden="true">{fret === null ? '×' : pressed ? marker : fret === 0 ? '○' : ''}</span>
-                  </button>
-                )
-              })
-              return (
-                <div className="fret-row" key={string}>
-                  <div className="fret-rail">
-                    <span className="string-label" aria-hidden="true">{note.slice(0, -1)}<sub>{note.slice(-1)}</sub></span>
-                    {cells.slice(0, 2)}
-                  </div>
-                  {cells.slice(2)}
-                </div>
-              )
-            })}
-          </div>
-        </div>
+        <Fretboard ref={board} tuning={tuning} renderCell={renderCell} interactive={Boolean(onChange)}
+          label={onChange ? 'Guitar fretboard' : 'Guitar fretboard preview'} describedBy={`${fieldId}-keyboard`} />
         <p id={`${fieldId}-keyboard`} className="sr-only">
           {onChange
             ? `Use the arrow keys to move between positions. Home goes to mute and End goes to fret ${MAX_FRET}. Press Enter or Space to select or mute a position.`

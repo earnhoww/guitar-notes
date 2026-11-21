@@ -265,6 +265,11 @@ button.chord-drag-handle:active { cursor: grabbing; }
 .tool-header h2 { margin: 0; font-family: var(--serif); font-size: clamp(1.85rem, 2.7vw, 2.35rem); font-weight: 400; line-height: 1; }
 .tool-header h2:focus { outline: none; }
 .close-tool { margin-left: auto; color: var(--muted); }
+.visualiser-tabs { min-width: 0; gap: 0; }
+.visualiser-tab-list { margin: 10px var(--tool-padding) 0; border: 1px solid var(--line); background: var(--sage); }
+.visualiser-tab-list button { padding-inline: 12px; color: var(--muted); }
+.visualiser-tab-list button[data-state="active"] { background: var(--pine); color: white; }
+.visualiser-tab-panel[hidden] { display: none; }
 .tool-body { display: grid; grid-template-columns: minmax(200px, .42fr) minmax(0, 1fr); align-items: start; gap: 14px var(--tool-padding); padding: 12px var(--tool-padding) var(--tool-padding); }
 .tool-details { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding: 13px; border: 1px solid #e2e7dd; border-radius: 10px; background: #f4f6ef; }
 .tool-footer { margin-top: auto; padding-top: 11px; border-top: 1px solid var(--line); }
@@ -320,7 +325,7 @@ button.chord-drag-handle:active { cursor: grabbing; }
 .string-action { color: #c6d6cc; font-size: 1.0625rem; }
 .string-action span { width: 23px; height: 23px; border-radius: 6px; line-height: 23px; }
 .string-action[aria-pressed="true"] span { background: #33554a; color: #edf4ee; font-weight: 700; }
-.string-action:hover:not(:disabled) span { background: #496b5e; }
+button.string-action:hover:not(:disabled) span { background: #496b5e; }
 .string-action[data-open][aria-pressed="true"] span { background: #f0c485; color: #2d2619; font-size: .75rem; }
 .fret-wire { border-right: 1px solid #8da69a; background: #284a3e; color: var(--pine); }
 .fret-wire[data-fret="1"] { border-left: 3px solid #dcd4b9; }
@@ -328,9 +333,42 @@ button.chord-drag-handle:active { cursor: grabbing; }
 .fret-row > :last-child { border-right: 0; }
 .fret-wire::before { position: absolute; right: 0; left: 0; border-top: 1px solid #afc0b0; content: ""; }
 .fret-row:nth-child(n+5) .fret-wire::before { border-width: 2px; opacity: .8; }
-.fret-wire:hover:not(:disabled) { background: #396151; }
+button.fret-wire:hover:not(:disabled) { background: #396151; }
 .fret-wire[aria-pressed="true"] span { z-index: 1; display: grid; width: 23px; aspect-ratio: 1; place-items: center; border-radius: 50%; background: #f0c485; color: #2d2619; font-size: .75rem; font-weight: 800; }
 .fret-wire[aria-pressed="true"] span, .string-action[data-open][aria-pressed="true"] span { animation: fret-note-in 100ms ease-out; }
+
+.scale-view { min-width: 0; padding: 12px var(--tool-padding) var(--tool-padding); }
+.scale-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.scale-controls button { height: 36px; }
+.scale-controls select { max-width: 100%; }
+.scale-chord-select { min-width: 124px; width: 100%; }
+.scale-controls .stacked-field { min-width: 0; }
+.scale-empty { margin: 12px 0 0; padding: 15px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }
+.fretboard[data-show-mute="false"] { --fret-rail-width: 69px; }
+.fretboard[data-show-mute="false"] .fret-rail { grid-template-columns: minmax(0, 1fr) 28px; }
+.scale-view .fret-cell { padding: 0; }
+.scale-marker, .string-action .scale-marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border-radius: 50%;
+  background: #dce7dc;
+  color: #1a372f;
+  font: 800 .6875rem/1 var(--mono);
+}
+.scale-marker[data-root] { border-radius: 5px; background: #f0c485; color: #2d2619; }
+.scale-marker[data-chord-tone] { outline: 2px solid #b1e7f3; outline-offset: 1px; }
+.scale-marker[data-outside] { background: #f4dfef; color: #48243f; outline: 1px dashed #552b4b; outline-offset: -2px; }
+.scale-view .fret-cell .scale-marker { pointer-events: auto; }
+.scale-caption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 9px; }
+.scale-notes { margin: 0; color: var(--pine); font: 700 .875rem/1.4 var(--mono); }
+.scale-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .8125rem; }
+.scale-legend li { display: flex; align-items: center; gap: 6px; }
+.scale-legend .scale-marker { width: 12px; height: 12px; }
+.scale-legend [data-chord-tone] { outline-color: #377287; }
 
 @keyframes fret-note-in {
   from { transform: scale(.82); }

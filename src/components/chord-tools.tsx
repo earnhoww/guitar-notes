@@ -1,12 +1,14 @@
 import { useId, useState } from 'react'
-import { ChevronLeft, ChevronRight, Copy, Guitar, Music2, Plus, RotateCcw, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, Guitar, Music2, Plus, Trash2, X } from 'lucide-react'
 import { analyzeHarmony, compatibleKeys, detectChords, formatKey, matchingChordSuggestion, MUTED_SHAPE, parseChord, soundingNotes } from '../lib/music'
 import type { Key, Shape, TransposeStep, Tuning } from '../lib/music'
 import type { Chord } from '../lib/notebook'
 import type { VoicingDraft } from './voicing-finder'
+import { ScaleView } from './scale-view'
 import { ShapeEditor, type ShapeEditorControls } from './shape-editor'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 
 function Harmony({ name, musicalKey, nextChordName, hasManualRole }: {
   name: string
@@ -52,9 +54,16 @@ function ToolHeader({ editing, onClose, titleId }: { editing?: boolean; onClose:
   )
 }
 
-export function Visualiser({ musicalKey, tuning, initialVoicing, onAdd, onClose, onFindVoicings, ...editorControls }: ShapeEditorControls & {
+export type VisualiserTab = 'chords' | 'scales'
+
+export function Visualiser({
+  musicalKey, tuning, chords, tab, onTabChange, initialVoicing, onAdd, onClose, onFindVoicings, ...editorControls
+}: ShapeEditorControls & {
   musicalKey: Key | null
   tuning: Tuning
+  chords: readonly Chord[]
+  tab: VisualiserTab
+  onTabChange: (tab: VisualiserTab) => void
   initialVoicing?: VoicingDraft
   onAdd: (name: string, shape: Shape) => void
   onClose: () => void
@@ -81,53 +90,62 @@ export function Visualiser({ musicalKey, tuning, initialVoicing, onAdd, onClose,
   return (
     <section className="tool-panel" aria-labelledby={id}>
       <ToolHeader onClose={onClose} titleId={id} />
-      <div className="tool-body">
-        <ShapeEditor shape={shape} tuning={tuning} musicalKey={musicalKey} chordName={name}
-          onChange={changeShape} onValidityChange={setValid} onClearDraft={() => {
-            setManualName(null)
-            editorControls.playback.stop()
-          }} {...editorControls} />
-        <div className="tool-details">
-          <section className="analysis-section" aria-label="Chord analysis">
-            <div className="field-heading">
-              <span className="field-label">Sounding notes</span>
-              {notes.length > 0 && <span className="analysis-count">{notes.length} {notes.length === 1 ? 'string' : 'strings'}</span>}
-            </div>
-            {notes.length ? (
-              <ul className="note-list" aria-label="Notes from 6th to 1st string">{notes.map((note, index) => <li key={index}>{note}</li>)}</ul>
-            ) : <p className="note-placeholder"><Music2 size={15} aria-hidden="true" /> Pick a fret or open string to see its note.</p>}
-            {suggestions.length > 0 && (
-              <div className="suggestions">
-                <span className="field-label">Chord suggestions</span>
-                <div className="suggestion-options">
-                  {suggestions.map((suggestion) => (
-                    <Button key={suggestion} type="button" variant="outline" size="sm"
-                      aria-pressed={name === suggestion || (manualName === null && matchingChoice === suggestion)}
-                      onClick={() => { setManualName(null); setChoice(suggestion) }}>{suggestion}</Button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {notes.length > 0 && suggestions.length === 0 && (
-              <p className="field-hint">No supported chord matches this shape. You can enter a name below.</p>
-            )}
-            <div className="stacked-field">
+      <Tabs value={tab} onValueChange={(value) => onTabChange(value === 'scales' ? 'scales' : 'chords')} className="visualiser-tabs">
+        <TabsList aria-label="Fretboard view" className="visualiser-tab-list">
+          <TabsTrigger value="chords">Chords</TabsTrigger>
+          <TabsTrigger value="scales">Scales</TabsTrigger>
+        </TabsList>
+        <TabsContent value="chords" forceMount hidden={tab !== 'chords'} className="tool-body visualiser-tab-panel">
+          <ShapeEditor shape={shape} tuning={tuning} musicalKey={musicalKey} chordName={name}
+            onChange={changeShape} onValidityChange={setValid} onClearDraft={() => {
+              setManualName(null)
+              editorControls.playback.stop()
+            }} {...editorControls} />
+          <div className="tool-details">
+            <section className="analysis-section" aria-label="Chord analysis">
               <div className="field-heading">
-                <label htmlFor={`${id}-name`}>Chord name</label>
-                <Button type="button" variant="outline" size="sm" disabled={!parseChord(name)}
-                  onClick={(event) => onFindVoicings(name.trim(), event.currentTarget)}>Find voicings</Button>
+                <span className="field-label">Sounding notes</span>
+                {notes.length > 0 && <span className="analysis-count">{notes.length} {notes.length === 1 ? 'string' : 'strings'}</span>}
               </div>
-              <Input id={`${id}-name`} value={name} placeholder="Enter a chord name" autoComplete="off" spellCheck={false}
-                onChange={(event) => setManualName(event.target.value)} />
-            </div>
-            {name.trim() && <Harmony name={name} musicalKey={musicalKey} />}
-          </section>
-          <footer className="tool-footer">
-            <Button type="button" disabled={!valid || notes.length === 0 || !name.trim()}
-              onClick={() => onAdd(name.trim(), shape)}><Plus /> Add to progression</Button>
-          </footer>
-        </div>
-      </div>
+              {notes.length ? (
+                <ul className="note-list" aria-label="Notes from 6th to 1st string">{notes.map((note, index) => <li key={index}>{note}</li>)}</ul>
+              ) : <p className="note-placeholder"><Music2 size={15} aria-hidden="true" /> Pick a fret or open string to see its note.</p>}
+              {suggestions.length > 0 && (
+                <div className="suggestions">
+                  <span className="field-label">Chord suggestions</span>
+                  <div className="suggestion-options">
+                    {suggestions.map((suggestion) => (
+                      <Button key={suggestion} type="button" variant="outline" size="sm"
+                        aria-pressed={name === suggestion || (manualName === null && matchingChoice === suggestion)}
+                        onClick={() => { setManualName(null); setChoice(suggestion) }}>{suggestion}</Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {notes.length > 0 && suggestions.length === 0 && (
+                <p className="field-hint">No supported chord matches this shape. You can enter a name below.</p>
+              )}
+              <div className="stacked-field">
+                <div className="field-heading">
+                  <label htmlFor={`${id}-name`}>Chord name</label>
+                  <Button type="button" variant="outline" size="sm" disabled={!parseChord(name)}
+                    onClick={(event) => onFindVoicings(name.trim(), event.currentTarget)}>Find voicings</Button>
+                </div>
+                <Input id={`${id}-name`} value={name} placeholder="Enter a chord name" autoComplete="off" spellCheck={false}
+                  onChange={(event) => setManualName(event.target.value)} />
+              </div>
+              {name.trim() && <Harmony name={name} musicalKey={musicalKey} />}
+            </section>
+            <footer className="tool-footer">
+              <Button type="button" disabled={!valid || notes.length === 0 || !name.trim()}
+                onClick={() => onAdd(name.trim(), shape)}><Plus /> Add to progression</Button>
+            </footer>
+          </div>
+        </TabsContent>
+        <TabsContent value="scales" forceMount hidden={tab !== 'scales'} className="visualiser-tab-panel">
+          <ScaleView musicalKey={musicalKey} tuning={tuning} chords={chords} />
+        </TabsContent>
+      </Tabs>
     </section>
   )
 }
@@ -153,7 +171,6 @@ export function ChordEditor({
 }) {
   const id = useId()
   const [nameDraft, setNameDraft] = useState<string | null>(null)
-  const [roleDraft, setRoleDraft] = useState<string | null>(null)
   const invalidName = nameDraft !== null && !nameDraft.trim()
 
   function changeShape(shape: Shape, step?: TransposeStep) {
@@ -194,19 +211,6 @@ export function ChordEditor({
           {invalidName && <p id={`${id}-name-error`} className="field-error">Enter a name for this chord.</p>}
           {chord.name === UNNAMED_CHORD && <p className="field-hint">Enter a name for this shape.</p>}
           <Harmony name={chord.name} musicalKey={musicalKey} nextChordName={nextChordName} hasManualRole={Boolean(chord.manualRole)} />
-          <div className="analysis-section">
-            {/* <div className="field-heading">
-              <label htmlFor={`${id}-role`}>Manual role</label>
-              <Button variant="ghost" size="sm" className="clear-shape" disabled={chord.manualRole === null}
-                onClick={() => { setRoleDraft(null); onChange({ manualRole: null }) }}><RotateCcw /> Reset</Button>
-            </div> */}
-            {/* <Input id={`${id}-role`} value={roleDraft ?? chord.manualRole ?? ''} placeholder="e.g. iv (borrowed)"
-              autoComplete="off" onBlur={() => setRoleDraft(null)} onChange={(event) => {
-                const role = event.target.value
-                setRoleDraft(role)
-                onChange({ manualRole: role.trim() || null })
-              }} /> */}
-          </div>
           <footer className="tool-footer chord-actions">
             <Button variant="outline" size="icon" aria-label="Move chord earlier" title="Move chord earlier"
               disabled={index === 0} onClick={() => onMove(-1)}><ChevronLeft /></Button>

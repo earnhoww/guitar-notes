@@ -95,12 +95,14 @@ function namePitch(pitch: number, key?: Key | null, spelling?: AccidentalSpellin
   return spellScaleDegree(tonicName, degree, pitch) ?? sharpNames[pitch]
 }
 
-function spellScaleDegree(tonicName: string, degree: number, pitch: number) {
+function spellScaleDegree(tonicName: string, degree: number, pitch: number, allowDoubleAccidentals = false) {
   const letter = letters[(letters.indexOf(tonicName[0]) + degree) % letters.length]
   const accidental = pitchClass(pitch - naturalPitches[letter])
   if (accidental === 0) return letter
   if (accidental === 1) return `${letter}#`
+  if (allowDoubleAccidentals && accidental === 2) return `${letter}##`
   if (accidental === 11) return `${letter}b`
+  if (allowDoubleAccidentals && accidental === 10) return `${letter}bb`
   return null
 }
 
@@ -179,8 +181,12 @@ const CHROMATIC_DEGREES = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭
 
 export function degreeAtFret(openNote: string, fret: number, chord: NonNullable<ReturnType<typeof parseChord>>) {
   const interval = pitchClass(midiAtFret(openNote, fret) - chord.root)
-  if (interval === 8 && chord.quality.startsWith('aug')) return '♯5'
-  return chordDefinition(chord.quality).markers?.[interval] ?? CHROMATIC_DEGREES[interval]
+  return chordDegree(chord.quality, interval)
+}
+
+function chordDegree(quality: Quality, interval: number) {
+  if (interval === 8 && quality.startsWith('aug')) return '♯5'
+  return chordDefinition(quality).markers?.[interval] ?? CHROMATIC_DEGREES[interval]
 }
 
 type RootedChord = { root: number; quality: Quality }
@@ -200,6 +206,58 @@ function basicRoleInKey(chord: RootedChord, key: Key) {
 const majorScale = majorDegrees.map(([interval]) => interval)
 const naturalMinorScale = minorDegrees.map(([interval]) => interval)
 const harmonicMinorScale = [0, 2, 3, 5, 7, 8, 11]
+
+export const SCALE_TYPES = {
+  major: { label: 'Major', mode: 'major', intervals: majorScale },
+  minor: { label: 'Natural minor', mode: 'minor', intervals: naturalMinorScale },
+  majorPentatonic: { label: 'Major pentatonic', mode: 'major', intervals: [0, 2, 4, 7, 9] },
+  minorPentatonic: { label: 'Minor pentatonic', mode: 'minor', intervals: [0, 3, 5, 7, 10] },
+  harmonicMinor: { label: 'Harmonic minor', mode: 'minor', intervals: harmonicMinorScale },
+} as const
+
+export type ScaleType = keyof typeof SCALE_TYPES
+type Scale = { tonic: number; type: ScaleType }
+
+function spellInterval(tonicName: string, degree: string, pitch: number) {
+  const letterOffset = Number(degree.replace(/^[♭♯]+/, '')) - 1
+  return spellScaleDegree(tonicName, letterOffset, pitch, true) ?? namePitch(pitch)
+}
+
+function chordToneNames(chord: { name: string; shape: Shape }, tuning: Tuning, key: Key) {
+  const parsed = parseChord(chord.name)
+  if (parsed) {
+    return new Map(parsed.intervals.map((interval) => {
+      const pitch = pitchClass(parsed.root + interval)
+      return [pitch, spellInterval(parsed.rootName, chordDegree(parsed.quality, interval), pitch)]
+    }))
+  }
+  return new Map(midiNotes(chord.shape, tuning).map((midi) => {
+    const pitch = pitchClass(midi)
+    return [pitch, namePitch(pitch, key)]
+  }))
+}
+
+export function scaleFretboard({ tonic, type }: Scale, tuning: Tuning, chord?: { name: string; shape: Shape }) {
+  const { mode, intervals } = SCALE_TYPES[type]
+  const tonicName = (mode === 'major' ? MAJOR_TONICS : MINOR_TONICS)[tonic]
+  const notes = intervals.map((interval) => {
+    const pitch = pitchClass(tonic + interval)
+    const degree = CHROMATIC_DEGREES[interval]
+    return { pitch, degree, name: spellInterval(tonicName, degree, pitch) }
+  })
+  const scaleNotes = new Map(notes.map((note) => [note.pitch, note]))
+  const chordTones = chord ? chordToneNames(chord, tuning, { tonic, mode }) : undefined
+  const strings = tuning.map((openNote) => Array.from({ length: MAX_FRET + 1 }, (_, fret) => {
+    const pitch = pitchClass(midiAtFret(openNote, fret))
+    const note = scaleNotes.get(pitch)
+    const chordNote = chordTones?.get(pitch)
+    const name = note?.name ?? chordNote
+    return name ? {
+      name, degree: note?.degree, root: pitch === tonic, chordTone: chordNote !== undefined,
+    } : null
+  }))
+  return { notes, strings }
+}
 
 function fitsScale(degree: number, definition: ChordDefinition, intervals: readonly number[]) {
   return definition.intervals.every((interval) => intervals.includes(pitchClass(degree + interval)))
