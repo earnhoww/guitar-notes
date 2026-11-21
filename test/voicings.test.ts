@@ -31,6 +31,18 @@ test('standard tuning ranks familiar first-position grips ahead of other valid s
   assert.ok(findVoicings('F', STANDARD_TUNING).some(({ shape }) => formatShape(shape) === '133211'))
 })
 
+test('catalog grips can rank alongside shorter generated versions of the same barre', () => {
+  const shapes = findVoicings('Bb', STANDARD_TUNING).map(({ shape }) => formatShape(shape))
+  assert.equal(shapes[0], 'x13331')
+  assert.ok(shapes.includes('x1333x'))
+  assert.ok(findVoicings('C', STANDARD_TUNING).some(({ shape }) => formatShape(shape) === 'x35553'))
+})
+
+test('physical reach favors a more compact F13 near the nut', () => {
+  const [first] = findVoicings('F13', STANDARD_TUNING)
+  assert.equal(formatShape(first.shape), '101033')
+})
+
 test('dominant extensions prefer root bass without a closely spaced low ninth or an optional natural eleventh', () => {
   const [ninth] = findVoicings('G9', STANDARD_TUNING)
   const notes = midiNotes(ninth.shape).sort((left, right) => left - right)

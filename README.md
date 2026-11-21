@@ -35,6 +35,8 @@ Chord detection covers power chords, sixths and 6/9 chords, added notes, suspend
 
 Choose a diatonic or borrowed chord, or select **Find voicings** after entering or identifying a chord in the visualiser or chord editor. Use **Chord variation** to try other qualities on the same root. The options follow the selected key or the source scale you opened from. Select a fingering to preview it on the full fretboard and use **Play chord** to hear it before applying it.
 
+In standard tuning, **Find voicings** boosts familiar catalog grips alongside generated shapes. [chords-db catalog](https://github.com/tombatossals/chords-db) · [MIT license](public/licenses/chords-db.txt)
+
 Use **Transpose −1 / +1** to move the current shape by one semitone within frets 0–24. The chord editor updates the name when it recognises the edited shape. Use **Marker labels** to view fret numbers, chord degrees, or note names. The sidebar toggle beside **Notebook** gives the fretboard more room.
 
 Use **♯ / ♭** to choose how notes and chord suggestions are spelled. Sharps are selected by default. Use **Play chord** to hear the current fingering through the built-in synth.
