@@ -13,14 +13,41 @@ function pitchClasses(notes: number[]) {
 test('voicing search returns a handful of unique, complete shapes across the neck', () => {
   const voicings = findVoicings('C', STANDARD_TUNING)
   assert.equal(voicings.length, 6)
-  assert.ok(voicings.some(({ shape }) => formatShape(shape) === 'x32010'))
-  assert.ok(voicings.some(({ shape }) => shape.some((fret) => fret !== null && fret >= 8)))
+  assert.equal(formatShape(voicings[0].shape), 'x32010')
+  assert.ok(voicings.some(({ shape }) => !shape.includes(0) && shape.some((fret) => fret !== null && fret >= 8)))
   assert.equal(new Set(voicings.map(({ shape }) => formatShape(shape))).size, voicings.length)
   for (const { shape } of voicings) {
     assert.deepEqual(pitchClasses(midiNotes(shape)), [0, 4, 7])
     const fretted = shape.filter((fret) => fret !== null && fret > 0) as number[]
     assert.ok(Math.max(...fretted) - Math.min(...fretted) <= 4)
   }
+})
+
+test('standard tuning ranks familiar first-position grips ahead of other valid shapes', () => {
+  for (const [name, grip] of [['Am7', 'x02010'], ['Fmaj7', 'xx3210'], ['Cadd9', 'x32033'], ['F', 'xx3211']]) {
+    const [first] = findVoicings(name, STANDARD_TUNING)
+    assert.equal(formatShape(first.shape), grip, name)
+  }
+  assert.ok(findVoicings('F', STANDARD_TUNING).some(({ shape }) => formatShape(shape) === '133211'))
+})
+
+test('dominant extensions prefer root bass without a closely spaced low ninth or an optional natural eleventh', () => {
+  const [ninth] = findVoicings('G9', STANDARD_TUNING)
+  const notes = midiNotes(ninth.shape).sort((left, right) => left - right)
+  assert.equal(notes[0] % 12, 7)
+  assert.ok(!notes.some((note) => note > notes[0] && note <= notes[0] + 2))
+
+  const [thirteenth] = findVoicings('G13', STANDARD_TUNING)
+  const thirteenthNotes = midiNotes(thirteenth.shape)
+  assert.equal(Math.min(...thirteenthNotes) % 12, 7)
+  assert.ok(!pitchClasses(thirteenthNotes).includes(0))
+})
+
+test('Drop D can use its open bass strings in the first suggestion for D major', () => {
+  const tuning = parseTuning('D2 A2 D3 G3 B3 E4')!
+  const [first] = findVoicings('D', tuning)
+  assert.equal(formatShape(first.shape), '000232')
+  assert.deepEqual(pitchClasses(midiNotes(first.shape, tuning)), [2, 6, 9])
 })
 
 test('seventh voicings cover every tone and omit the current finger pattern', () => {

@@ -3,3 +3,4 @@ dist/
 .npm-cache/
 .preview/
 *.tsbuildinfo
+personal.md
