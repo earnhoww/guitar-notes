@@ -414,7 +414,9 @@ button.fret-wire:hover:not(:disabled) { background: #396151; }
 .chord-browser .compatible-keys button { width: 100%; justify-content: space-between; }
 .voicing-dialog { width: min(1120px, calc(100% - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto; gap: 12px; padding: clamp(12px, 1.6vw, 24px); }
 .voicing-dialog [data-slot="dialog-footer"] { margin-top: 0; }
-.voicing-options { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(104px, 1fr); gap: 8px; overflow-x: auto; padding: 4px; }
+.voicing-options { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(104px, 170px); gap: 8px; overflow-x: auto; padding: 4px; }
+.voicing-explore { display: grid; justify-items: start; gap: 8px; min-width: 0; }
+.voicing-explore > div { width: 100%; min-width: 0; }
 .voicing-option { display: grid; height: auto; gap: 6px; justify-items: center; padding: 8px; font-weight: 650; }
 .voicing-option[aria-pressed="true"] { border-color: #8fae9b; background: var(--sage); color: var(--pine); }
 .voicing-shape { color: var(--muted); font-family: var(--mono); font-size: .75rem; white-space: normal; word-break: break-word; text-align: center; }

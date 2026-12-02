@@ -10,7 +10,7 @@ function pitchClasses(notes: number[]) {
   return [...new Set(notes.map((note) => note % 12))].sort((left, right) => left - right)
 }
 
-test('voicing search returns a handful of unique, complete shapes across the neck', () => {
+test('predefined voicings return a handful of unique, complete shapes across the neck', () => {
   const voicings = findVoicings('C', STANDARD_TUNING)
   assert.equal(voicings.length, 6)
   assert.equal(formatShape(voicings[0].shape), 'x32010')
@@ -31,15 +31,28 @@ test('standard tuning ranks familiar first-position grips ahead of other valid s
   assert.ok(findVoicings('F', STANDARD_TUNING).some(({ shape }) => formatShape(shape) === '133211'))
 })
 
-test('catalog grips can rank alongside shorter generated versions of the same barre', () => {
+test('generated voicings add unique alternatives to predefined grips', () => {
   const shapes = findVoicings('Bb', STANDARD_TUNING).map(({ shape }) => formatShape(shape))
+  const generated = findVoicings('Bb', STANDARD_TUNING, undefined, 'generated').map(({ shape }) => formatShape(shape))
   assert.equal(shapes[0], 'x13331')
-  assert.ok(shapes.includes('x1333x'))
+  assert.ok(generated.includes('x1333x'))
+  assert.ok(generated.every((shape) => !shapes.includes(shape)))
+  assert.equal(new Set(generated).size, generated.length)
   assert.ok(findVoicings('C', STANDARD_TUNING).some(({ shape }) => formatShape(shape) === 'x35553'))
 })
 
+test('catalog search can return one shape or none for an uncommon slash chord', () => {
+  const one = findVoicings('F13/C', STANDARD_TUNING)
+  assert.deepEqual(one.map(({ shape }) => formatShape(shape)), ['8 8 8 8 10 10'])
+  assert.deepEqual(findVoicings('F13/C', STANDARD_TUNING, one[0].shape), [])
+  assert.deepEqual(findVoicings('C6/9/E', STANDARD_TUNING), [])
+  const generated = findVoicings('C6/9/E', STANDARD_TUNING, undefined, 'generated')
+  assert.ok(generated.length > 0)
+  assert.ok(generated.every(({ shape }) => Math.min(...midiNotes(shape)) % 12 === 4))
+})
+
 test('physical reach favors a more compact F13 near the nut', () => {
-  const [first] = findVoicings('F13', STANDARD_TUNING)
+  const [first] = findVoicings('F13', STANDARD_TUNING, undefined, 'generated')
   assert.equal(formatShape(first.shape), '101033')
 })
 
@@ -55,9 +68,10 @@ test('dominant extensions prefer root bass without a closely spaced low ninth or
   assert.ok(!pitchClasses(thirteenthNotes).includes(0))
 })
 
-test('Drop D can use its open bass strings in the first suggestion for D major', () => {
+test('generated Drop D voicings can use the open bass strings for D major', () => {
   const tuning = parseTuning('D2 A2 D3 G3 B3 E4')!
-  const [first] = findVoicings('D', tuning)
+  assert.deepEqual(findVoicings('D', tuning), [])
+  const [first] = findVoicings('D', tuning, undefined, 'generated')
   assert.equal(formatShape(first.shape), '000232')
   assert.deepEqual(pitchClasses(midiNotes(first.shape, tuning)), [2, 6, 9])
 })
@@ -74,7 +88,7 @@ test('seventh voicings cover every tone and omit the current finger pattern', ()
 
 test('slash chord voicings honor the lowest sounding pitch in a reentrant tuning', () => {
   const tuning = parseTuning('E4 G3 C4 A3 B3 E4')!
-  const alternatives = findVoicings('C/G', tuning)
+  const alternatives = findVoicings('C/G', tuning, undefined, 'generated')
   assert.ok(alternatives.length > 0)
   for (const { shape, bassString } of alternatives) {
     const notes = midiNotes(shape, tuning)
@@ -84,10 +98,38 @@ test('slash chord voicings honor the lowest sounding pitch in a reentrant tuning
   }
 })
 
+test('compact triads show each available inversion on exactly three strings', () => {
+  const alternatives = findVoicings('C', STANDARD_TUNING, undefined, 'generated', 3)
+  assert.deepEqual(pitchClasses(alternatives.map(({ shape }) => Math.min(...midiNotes(shape)))), [0, 4, 7])
+  for (const { shape } of alternatives) {
+    const notes = midiNotes(shape)
+    assert.equal(notes.length, 3)
+    assert.deepEqual(pitchClasses(notes), [0, 4, 7])
+  }
+  assert.deepEqual(findVoicings('C', STANDARD_TUNING, undefined, 'generated', 2), [])
+})
+
+test('two-string voicings honor omitted tones and preserve a requested bass', () => {
+  const catalog = findVoicings('C5', STANDARD_TUNING, undefined, 'catalog', 2)
+  assert.ok(catalog.length > 0)
+  assert.ok(catalog.every(({ shape }) => midiNotes(shape).length === 2))
+  for (const [name, pitches, bass] of [['C(no5)/E', [0, 4], 4], ['C7(no3,no5)/Bb', [0, 10], 10]] as const) {
+    const alternatives = findVoicings(name, STANDARD_TUNING, undefined, 'generated', 2)
+    assert.ok(alternatives.length > 0, name)
+    for (const { shape } of alternatives) {
+      const notes = midiNotes(shape)
+      assert.equal(notes.length, 2)
+      assert.deepEqual(pitchClasses(notes), pitches)
+      assert.equal(Math.min(...notes) % 12, bass)
+      assert.ok(matchingChordSuggestion(detectChords(shape), name))
+    }
+  }
+})
+
 test('unrecognised chord names and impossible tuning ranges yield no suggestions', () => {
   assert.deepEqual(findVoicings('Custom chord', STANDARD_TUNING), [])
   const tuning = parseTuning('B8 B8 B8 B8 B8 B8')!
-  assert.deepEqual(findVoicings('C', tuning), [])
+  assert.deepEqual(findVoicings('C', tuning, undefined, 'generated'), [])
 })
 
 test('extended guitar voicings omit optional tones and round-trip through detection', () => {
@@ -95,9 +137,10 @@ test('extended guitar voicings omit optional tones and round-trip through detect
     const chord = parseChord(name)!
     const allowed = chord.intervals.map((interval) => (chord.root + interval) % 12)
     const required = chord.requiredIntervals.map((interval) => (chord.root + interval) % 12)
-    const voicings = findVoicings(name, STANDARD_TUNING)
-    assert.ok(voicings.length > 0, name)
-    for (const { shape, bassString } of voicings) {
+    const catalog = findVoicings(name, STANDARD_TUNING)
+    const generated = findVoicings(name, STANDARD_TUNING, undefined, 'generated')
+    assert.ok(generated.length > 0, name)
+    for (const { shape, bassString } of [...catalog, ...generated]) {
       const notes = midiNotes(shape)
       const pitches = pitchClasses(notes)
       assert.ok(pitches.every((tone) => allowed.includes(tone)), name)

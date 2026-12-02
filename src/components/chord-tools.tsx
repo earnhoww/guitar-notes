@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, Guitar, Music2, Plus, Trash2, X } from 'lucide-react'
-import { analyzeHarmony, compatibleKeys, detectChords, formatKey, matchingChordSuggestion, MUTED_SHAPE, parseChord, soundingNotes } from '../lib/music'
+import { analyzeHarmony, compatibleKeys, detectChords, formatKey, matchingChordSuggestion, matchingOmittedChord, MUTED_SHAPE, parseChord, soundingNotes } from '../lib/music'
 import type { Key, Shape, TransposeStep, Tuning } from '../lib/music'
 import type { Chord } from '../lib/notebook'
 import type { VoicingDraft } from './voicing-finder'
@@ -77,14 +77,21 @@ export function Visualiser({
   const notes = soundingNotes(shape, musicalKey, tuning, editorControls.accidentalSpelling)
   const suggestions = detectChords(shape, musicalKey, tuning, editorControls.accidentalSpelling)
   const matchingChoice = choice ? matchingChordSuggestion(suggestions, choice) : null
-  const suggested = matchingChoice && choice === initialVoicing?.name ? initialVoicing.name : matchingChoice ?? suggestions[0] ?? ''
+  const omittedChoice = choice && matchingOmittedChord(choice, shape, musicalKey, tuning, editorControls.accidentalSpelling)
+  const suggested = omittedChoice ?? (matchingChoice && choice === initialVoicing?.name ? initialVoicing.name : matchingChoice ?? suggestions[0] ?? '')
   const name = manualName ?? suggested
 
   function changeShape(next: Shape, step?: TransposeStep) {
     setShape(next)
-    const shiftedSuggestions = step ? detectChords(next, musicalKey, tuning, editorControls.accidentalSpelling) : []
-    setChoice(step ? matchingChordSuggestion(shiftedSuggestions, name, step) : null)
-    if (shiftedSuggestions.length && manualName && parseChord(manualName)) setManualName(null)
+    if (!step) {
+      setChoice(null)
+      return
+    }
+    const shiftedSuggestions = detectChords(next, musicalKey, tuning, editorControls.accidentalSpelling)
+    const shiftedChoice = matchingOmittedChord(name, next, musicalKey, tuning, editorControls.accidentalSpelling, step) ??
+      matchingChordSuggestion(shiftedSuggestions, name, step)
+    setChoice(shiftedChoice)
+    if ((shiftedSuggestions.length || shiftedChoice) && manualName && parseChord(manualName)) setManualName(null)
   }
 
   return (
@@ -176,7 +183,8 @@ export function ChordEditor({
   function changeShape(shape: Shape, step?: TransposeStep) {
     if (shape.every((fret, string) => fret === chord.shape[string])) return
     const suggestions = detectChords(shape, musicalKey, tuning, editorControls.accidentalSpelling)
-    const match = matchingChordSuggestion(suggestions, chord.name, step)
+    const match = matchingOmittedChord(chord.name, shape, musicalKey, tuning, editorControls.accidentalSpelling, step) ??
+      matchingChordSuggestion(suggestions, chord.name, step)
     const name = match && !step ? chord.name :
       (match ?? suggestions[0] ?? (parseChord(chord.name) ? UNNAMED_CHORD : chord.name))
     setNameDraft(null)

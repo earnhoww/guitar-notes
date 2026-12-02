@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  analyzeHarmony, borrowedChords, chordRole, chordVariations, compatibleKeys, degreeAtFret, detectChords, diatonicChords,
-  formatKey, formatShape, KEYS, matchingChordSuggestion, midiNotes, minorDominantChords, MUTED_SHAPE, noteAtFret,
+  analyzeHarmony, borrowedChords, chordOmissionVariants, chordRole, chordVariations, compatibleKeys, degreeAtFret, detectChords, diatonicChords,
+  formatKey, formatShape, KEYS, matchingChordSuggestion, matchingOmittedChord, midiNotes, minorDominantChords, MUTED_SHAPE, noteAtFret,
   parseChord, parseShape, parseTuning, scaleFretboard, soundingNotes, STANDARD_TUNING, transposeShape,
 } from '../src/lib/music.ts'
 
@@ -92,6 +92,44 @@ test('detection recognises power chords and extended voicings with missing fifth
   assert.ok(sixNine.includes('C6/9'))
   assert.ok(!detectChords(shape, null, ['G2', 'F3', 'B3', 'D4', 'F4', 'G4']).includes('G13'))
   assert.ok(!detectChords(shape, null, ['G2', 'F3', 'B3', 'E4', 'Ab4', 'G4']).includes('G13'))
+})
+
+test('detection prefers complete triads and identifies omitted tones in dyads and seventh shells', () => {
+  for (const [shape, name] of [
+    ['xx201x', 'C/E'], ['x321xx', 'Caug'], ['xx121x', 'Adim/D#'],
+    ['x32xxx', 'C(no5)'], ['x31xxx', 'Cm(no5)'], ['xx2x1x', 'C(no5)/E'],
+    ['x323xx', 'C7(no5)'], ['x3x3xx', 'C7(no3,no5)'], ['x3xx0x', 'Cmaj7(no3,no5)'],
+  ]) {
+    assert.equal(detectChords(parseShape(shape)!)[0], name, shape)
+  }
+  assert.deepEqual(detectChords(parseShape('x35xxx')!).slice(0, 2), ['C5', 'C(no3)'])
+  assert.deepEqual(detectChords(parseShape('0xxxx0')!), [])
+  const cMinor = { tonic: 0, mode: 'minor' } as const
+  assert.equal(detectChords(parseShape('x3x3xx')!, cMinor)[0], 'Cm7(no3,no5)')
+  assert.equal(chordRole('Cm7(no3,no5)', cMinor), 'i7')
+})
+
+test('omitted tones affect allowed pitches, compatible basses, and suggestion matching', () => {
+  assert.deepEqual(parseChord('Cno3/G')?.intervals, [0, 7])
+  assert.deepEqual(parseChord('C7(no5,no3)')?.requiredIntervals, [0, 10])
+  assert.deepEqual(parseChord('C6/9(no5)/E')?.intervals, [0, 4, 9, 2])
+  assert.equal(parseChord('C(no5)/G'), null)
+  assert.equal(parseChord('Csus4(no3)'), null)
+  assert.equal(parseChord('C(no3,no5)'), null)
+  assert.deepEqual(chordOmissionVariants('C/E'), ['C/E', 'C(no5)/E'])
+  assert.deepEqual(chordOmissionVariants('C(no3)'), ['C', 'C(no3)', 'C(no5)'])
+  assert.equal(matchingChordSuggestion(['C#(no5)/F'], 'C(no5)/E', 1), 'C#(no5)/F')
+  assert.equal(matchingChordSuggestion(['C7(no3,no5)'], 'Cm7(no3,no5)'), 'C7(no3,no5)')
+  assert.equal(matchingChordSuggestion(['C/E'], 'C(no5)/E'), null)
+})
+
+test('an explicit extended omission survives opening and transposing a generated shape', () => {
+  const shape = parseShape('x0001x')!
+  const name = 'C6/9(no3)/A'
+  assert.equal(matchingOmittedChord(name, shape), name)
+  assert.equal(matchingOmittedChord(name, transposeShape(shape, 1)!, null, STANDARD_TUNING, 'flats', 1), 'Db6/9(no3)/Bb')
+  assert.equal(matchingOmittedChord(name, parseShape('x02010')!), null)
+  assert.ok(chordOmissionVariants('C6/9/A').includes(name))
 })
 
 test('transposing shifts every sounding string together within the fretboard', () => {

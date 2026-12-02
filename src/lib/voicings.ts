@@ -1,11 +1,10 @@
 import { chordsDbGrips } from './chords-db-grips.ts'
 import {
-  formatShape, MAX_FRET, midiAtFret, midiNotes, MUTED_SHAPE, parseChord, STANDARD_TUNING, type Fret, type Shape, type Tuning,
+  formatShape, MAX_FRET, midiAtFret, midiNotes, MUTED_SHAPE, parseChord, parseShape, STANDARD_TUNING, type Fret, type Shape, type Tuning,
 } from './music.ts'
 
 const MAX_FRET_SPAN = 4
 const MAX_RESULTS = 6
-const CATALOG_GRIP_BONUS = 1.75
 const STANDARD_OPEN_NOTES = STANDARD_TUNING.map((note) => midiAtFret(note, 0))
 
 // Physical fret positions in units of the distance from the nut to fret one.
@@ -20,8 +19,9 @@ const commonFirstPositionGrips = new Set([
 ])
 
 export type Voicing = { shape: Shape; bassString: number }
+export type VoicingStringCount = 2 | 3
 
-type Candidate = Voicing & { position: number; score: number; catalogBarre: boolean }
+type Candidate = Voicing & { bassPitch: number; position: number; score: number; catalogBarre: boolean }
 
 function estimateFingering(shape: Shape) {
   const barreStarts = new Map<number, number>()
@@ -90,13 +90,15 @@ function repetitionCost(candidate: Candidate, previous: Candidate) {
   return Math.max(0, 3 - changedStrings) * 1.75
 }
 
-function chooseVoicings(candidates: Candidate[]): Voicing[] {
+function chooseVoicings(candidates: Candidate[], includeInversions: boolean): Voicing[] {
   const chosen: Candidate[] = []
   const positionCounts = new Map<number, number>()
+  const unusedBasses = new Set(includeInversions ? candidates.map(({ bassPitch }) => bassPitch) : [])
   while (chosen.length < MAX_RESULTS && candidates.length) {
     let bestIndex = 0
     let bestScore = Infinity
     for (const [index, candidate] of candidates.entries()) {
+      if (unusedBasses.size && !unusedBasses.has(candidate.bassPitch)) continue
       // Pick for playability first, then favor changes you can hear or feel.
       const positionCost = (positionCounts.get(candidate.position) ?? 0) * 1.75
       const score = candidate.score + positionCost + Math.max(0, ...chosen.map((previous) => repetitionCost(candidate, previous)))
@@ -106,18 +108,23 @@ function chooseVoicings(candidates: Candidate[]): Voicing[] {
     }
     const [best] = candidates.splice(bestIndex, 1)
     chosen.push(best)
+    unusedBasses.delete(best.bassPitch)
     positionCounts.set(best.position, (positionCounts.get(best.position) ?? 0) + 1)
   }
   return chosen.map(({ shape, bassString }) => ({ shape, bassString }))
 }
 
-export function findVoicings(name: string, tuning: Tuning, current?: Shape): Voicing[] {
+export function findVoicings(
+  name: string, tuning: Tuning, current?: Shape, source: 'catalog' | 'generated' = 'catalog', stringCount?: VoicingStringCount,
+): Voicing[] {
   const chord = parseChord(name)
-  if (!chord) return []
+  if (!chord || (stringCount !== undefined && chord.requiredIntervals.length > stringCount)) return []
   const root = chord.root
   const openNotes = tuning.map((note) => midiAtFret(note, 0))
   const standardTuning = openNotes.every((note, string) => note === STANDARD_OPEN_NOTES[string])
-  const catalogGrips = new Set(standardTuning ? chordsDbGrips[`${root}:${chord.quality}`] : undefined)
+  const catalogGrips = new Set(standardTuning
+    ? [...chordsDbGrips[`${root}:${chord.quality}`] ?? [], ...commonFirstPositionGrips]
+    : [])
   const tones = new Set(chord.intervals.map((interval) => (root + interval) % 12))
   const requiredBass = chord.slashBass ? chord.bass : null
   const requiredMask = chord.requiredIntervals.reduce((mask, interval) => mask | (1 << ((root + interval) % 12)),
@@ -125,6 +132,47 @@ export function findVoicings(name: string, tuning: Tuning, current?: Shape): Voi
   // A natural 11 can clash with the major third. Favor omitting it when the chord allows it.
   const optionalEleventh = chord.intervals.includes(4) && chord.intervals.includes(5) && !chord.requiredIntervals.includes(5)
     ? 1 << ((root + 5) % 12) : 0
+  const candidates: Candidate[] = []
+  const includeInversions = !chord.slashBass && stringCount === chord.requiredIntervals.length && stringCount === chord.intervals.length
+
+  function addCandidate(shape: Shape, mask: number, start: number, span: number, bass: number, bassString: number) {
+    if ((mask & requiredMask) !== requiredMask || (requiredBass !== null && bass % 12 !== requiredBass)) return
+    const rank = rankShape(shape, tuning, span, start, requiredBass === null && bass % 12 !== root, current)
+    if (rank === null) return
+    let omitted = 0
+    for (const tone of tones) {
+      if ((mask & (1 << tone)) === 0) omitted += 1
+    }
+    const commonGrip = source === 'catalog' && commonFirstPositionGrips.has(formatShape(shape))
+    const eleventhCost = (mask & optionalEleventh) !== 0 ? 3.6 : 0
+    candidates.push({
+      shape: [...shape],
+      bassString,
+      bassPitch: bass % 12,
+      position: Math.floor(Math.max(0, start - 1) / 3),
+      score: rank.score + omitted * 0.45 + eleventhCost - (commonGrip ? 3.25 : 0),
+      catalogBarre: source === 'catalog' && rank.widestBarre >= 4,
+    })
+  }
+
+  if (source === 'catalog') {
+    for (const grip of catalogGrips) {
+      const shape = parseShape(grip)
+      if (!shape) continue
+      const notes = shape.map((fret, string) => fret === null ? Infinity : openNotes[string] + fret)
+      const sounding = notes.filter(Number.isFinite)
+      if (stringCount !== undefined && sounding.length !== stringCount) continue
+      if (sounding.some((note) => !tones.has(note % 12))) continue
+      const mask = sounding.reduce((mask, note) => mask | (1 << (note % 12)), 0)
+      const bass = Math.min(...sounding)
+      const fretted = shape.filter((fret): fret is number => fret !== null && fret > 0)
+      const start = fretted.length ? Math.min(...fretted) : 0
+      const span = Math.max(start, ...fretted) - start
+      if (span <= MAX_FRET_SPAN) addCandidate(shape, mask, start, span, bass, notes.indexOf(bass))
+    }
+    return chooseVoicings(candidates, includeInversions)
+  }
+
   const options = openNotes.map((openMidi) => {
     const positions: { fret: Fret; midi: number; tone: number }[] = [{ fret: null, midi: Infinity, tone: 0 }]
     for (let fret = 0; fret <= MAX_FRET; fret += 1) {
@@ -140,30 +188,14 @@ export function findVoicings(name: string, tuning: Tuning, current?: Shape): Voi
   }
 
   const shape: Shape = [...MUTED_SHAPE]
-  const candidates: Candidate[] = []
 
-  function search(string: number, mask: number, low: number, high: number, bass: number, bassString: number) {
+  function search(string: number, mask: number, low: number, high: number, bass: number, bassString: number, sounding: number) {
     if (((mask | remainingTones[string]) & requiredMask) !== requiredMask) return
+    if (stringCount !== undefined && (sounding > stringCount || sounding + tuning.length - string < stringCount)) return
     if (string === tuning.length) {
-      if (requiredBass !== null && bass % 12 !== requiredBass) return
+      if (catalogGrips.size && catalogGrips.has(formatShape(shape))) return
       const start = high ? low : 0
-      const rank = rankShape(shape, tuning, high - start, start, requiredBass === null && bass % 12 !== root, current)
-      if (rank === null) return
-      let omitted = 0
-      for (const tone of tones) {
-        if ((mask & (1 << tone)) === 0) omitted += 1
-      }
-      const grip = standardTuning ? formatShape(shape) : ''
-      const commonGrip = high <= 4 && commonFirstPositionGrips.has(grip)
-      const catalogGrip = catalogGrips.has(grip)
-      const eleventhCost = (mask & optionalEleventh) !== 0 ? 3.6 : 0
-      candidates.push({
-        shape: [...shape],
-        bassString,
-        position: Math.floor(Math.max(0, start - 1) / 3),
-        score: rank.score + omitted * 0.45 + eleventhCost - (commonGrip ? 3.25 : 0) - (catalogGrip ? CATALOG_GRIP_BONUS : 0),
-        catalogBarre: catalogGrip && rank.widestBarre >= 4,
-      })
+      addCandidate(shape, mask, start, high - start, bass, bassString)
       return
     }
 
@@ -173,10 +205,11 @@ export function findVoicings(name: string, tuning: Tuning, current?: Shape): Voi
       const nextHigh = fretted ? Math.max(high, fret) : high
       if (nextHigh - nextLow > MAX_FRET_SPAN) continue
       shape[string] = fret
-      search(string + 1, mask | tone, nextLow, nextHigh, Math.min(bass, midi), midi < bass ? string : bassString)
+      search(string + 1, mask | tone, nextLow, nextHigh, Math.min(bass, midi), midi < bass ? string : bassString,
+        sounding + Number(fret !== null))
     }
   }
 
-  search(0, 0, Infinity, 0, Infinity, -1)
-  return chooseVoicings(candidates)
+  search(0, 0, Infinity, 0, Infinity, -1, 0)
+  return chooseVoicings(candidates, includeInversions)
 }

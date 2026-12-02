@@ -17,6 +17,7 @@ export const MAJOR_TONICS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A
 export const MINOR_TONICS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B']
 const naturalPitches: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
 const letters = Object.keys(naturalPitches)
+const CHROMATIC_DEGREES = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7']
 const pitchClass = (midi: number) => ((midi % 12) + 12) % 12
 
 export function isFret(fret: unknown): fret is Fret {
@@ -127,23 +128,72 @@ export function soundingNotes(shape: Shape, key?: Key | null, tuning = STANDARD_
   return midiNotes(shape, tuning).map((midi) => namePitch(pitchClass(midi), key, spelling))
 }
 
+const omissionOptions = [['3'], ['5'], ['3', '5']] as const
+type OmittedDegree = (typeof omissionOptions)[number][number]
+type ChordType = (typeof qualities)[number]
+
+function omissionSuffix(omissions: readonly OmittedDegree[]) {
+  return `(${omissions.map((degree) => `no${degree}`).join(',')})`
+}
+
+function withoutDegrees(type: ChordType, omissions: readonly OmittedDegree[]) {
+  const intervals = type.intervals.filter((interval) => {
+    const degree = chordDegree(type.quality, interval).replace(/^[♭♯]+/, '')
+    return !omissions.some((omission) => omission === degree)
+  })
+  return intervals.length >= 2 && intervals.length === type.intervals.length - omissions.length ? intervals : null
+}
+
+const incompleteChords = qualities.flatMap((type) => omissionOptions.flatMap((omissions) => {
+  const intervals = withoutDegrees(type, omissions)
+  return intervals ? [{ ...type, suffix: `${type.suffix}${omissionSuffix(omissions)}`, intervals, omissions }] : []
+}))
+
+// Prefer the unmarked quality when both thirdless interpretations fit equally well.
+const equivalentWithoutThird: readonly Quality[] = ['minor', 'minor6', 'minor7', 'minorMajor7', 'minorAdd9', 'minorAdd11']
+
+function missingChordTones(intervals: readonly number[], optional: readonly number[] | undefined, pitches: Set<number>, root: number) {
+  const omitted = intervals.length - pitches.size
+  if (omitted < 0 || omitted > (optional?.length ?? 0)) return null
+  const missing = intervals.filter((interval) => !pitches.has(pitchClass(root + interval)))
+  return missing.length === omitted && missing.every((interval) => optional?.includes(interval)) ? omitted : null
+}
+
 export function detectChords(shape: Shape, key?: Key | null, tuning = STANDARD_TUNING, spelling?: AccidentalSpelling) {
   const notes = midiNotes(shape, tuning)
   const pitches = new Set(notes.map(pitchClass))
   if (pitches.size < 2) return []
   const bass = pitchClass(Math.min(...notes))
   const roots = [bass, ...[...pitches].filter((pitch) => pitch !== bass)]
+  const incomplete: { name: string; hasThird: boolean }[] = []
   const matches = roots.flatMap((root) => {
+    const rootName = namePitch(root, key, spelling)
     const inversion = bass === root ? '' : `/${namePitch(bass, key, spelling)}`
-    return qualities.flatMap(({ intervals, optional, suffix }) => {
-      const omitted = intervals.length - pitches.size
-      if (omitted < 0 || omitted > (optional?.length ?? 0)) return []
-      const missing = intervals.filter((interval) => !pitches.has(pitchClass(root + interval)))
-      if (missing.length !== omitted || missing.some((interval) => !optional?.includes(interval))) return []
-      return [{ name: `${namePitch(root, key, spelling)}${suffix}${inversion}`, omitted }]
+    const exact = qualities.flatMap(({ quality, intervals, optional, suffix }) => {
+      const omitted = missingChordTones(intervals, optional, pitches, root)
+      return omitted === null ? [] : [{ name: `${rootName}${suffix}${inversion}`, omitted, quality }]
     })
+    if (exact.every(({ quality }) => quality === 'power')) {
+      // Keep one omitted-tone interpretation per root when the notes are identical.
+      const [candidate] = incompleteChords.flatMap(({ quality, suffix, intervals, optional, omissions }) => {
+        const missing = missingChordTones(intervals, optional, pitches, root)
+        if (missing === null) return []
+        const inKey = key && roleInKey({ root, quality }, key)
+        const markedQuality = omissions.some((degree) => degree === '3') && equivalentWithoutThird.includes(quality)
+        return [{ suffix, intervals, missing: missing + omissions.length, inKey: Boolean(inKey), markedQuality }]
+      }).sort((left, right) => left.missing - right.missing || Number(right.inKey) - Number(left.inKey) ||
+        Number(left.markedQuality) - Number(right.markedQuality))
+      if (candidate) incomplete.push({
+        name: `${rootName}${candidate.suffix}${inversion}`,
+        hasThird: candidate.intervals.some((interval) => interval === 3 || interval === 4),
+      })
+    }
+    return exact
   })
-  return matches.sort((left, right) => left.omitted - right.omitted).map(({ name }) => name)
+  return [
+    ...matches.sort((left, right) => left.omitted - right.omitted).map(({ name }) => name),
+    ...incomplete.sort((left, right) => Number(right.hasThird) - Number(left.hasThird)).map(({ name }) => name),
+  ]
 }
 
 export function parseChord(name: string) {
@@ -152,18 +202,53 @@ export function parseChord(name: string) {
   )
   if (!match) return null
   const [, letter, accidental, writtenSuffix, bassLetter, bassAccidental] = match
-  const suffix = writtenSuffix.replace(/\(([^()]+)\)/g, '$1')
+  const normalized = writtenSuffix.replace(/\(([^()]+)\)/g, '$1')
+  const omissionText = /(?:no[35],?)*no[35]$/i.exec(normalized)
+  const suffix = omissionText ? normalized.slice(0, omissionText.index) : normalized
+  const omissions = (omissionText?.[0].match(/[35]/g) ?? []) as OmittedDegree[]
+  if (new Set(omissions).size !== omissions.length) return null
   const type = qualities.find((entry) => entry.suffix === suffix || entry.aliases?.includes(suffix)) ??
     qualities.find((entry) => entry.suffix.toLowerCase() === suffix.toLowerCase() ||
       entry.aliases?.some((alias) => alias.toLowerCase() === suffix.toLowerCase()))
   if (!type) return null
+  const intervals = omissions.length ? withoutDegrees(type, omissions) : type.intervals
+  if (!intervals) return null
   const root = pitchClass(noteOffset(letter, accidental))
   const bass = bassLetter ? pitchClass(noteOffset(bassLetter, bassAccidental)) : root
-  if (!type.intervals.includes(pitchClass(bass - root))) return null
-  const requiredIntervals = type.intervals.filter((interval) => !type.optional?.includes(interval))
+  if (!intervals.includes(pitchClass(bass - root))) return null
+  const requiredIntervals = intervals.filter((interval) => !type.optional?.includes(interval))
   const rootName = `${letter.toUpperCase()}${accidental}`
   const bassName = bassLetter ? `${bassLetter.toUpperCase()}${bassAccidental}` : null
-  return { root, rootName, bass, bassName, quality: type.quality, intervals: type.intervals, requiredIntervals, slashBass: Boolean(bassLetter) }
+  return { root, rootName, bass, bassName, quality: type.quality, intervals, requiredIntervals, omissions, slashBass: Boolean(bassLetter) }
+}
+
+export function chordOmissionVariants(name: string) {
+  const chord = parseChord(name)
+  if (!chord) return []
+  const bass = chord.bassName ? `/${chord.bassName}` : ''
+  const variants = incompleteChords.filter(({ quality, intervals }) =>
+    quality === chord.quality && intervals.includes(pitchClass(chord.bass - chord.root)),
+  )
+  if (!variants.length) return []
+  const fullName = `${chord.rootName}${chordDefinition(chord.quality).suffix}${bass}`
+  return [fullName, ...variants.map(({ suffix }) => `${chord.rootName}${suffix}${bass}`)]
+}
+
+export function matchingOmittedChord(
+  name: string, shape: Shape, key?: Key | null, tuning = STANDARD_TUNING, spelling?: AccidentalSpelling, shift: TransposeStep | 0 = 0,
+) {
+  const chord = parseChord(name)
+  if (!chord?.omissions.length) return null
+  const root = pitchClass(chord.root + shift)
+  const bass = pitchClass(chord.bass + shift)
+  const notes = midiNotes(shape, tuning)
+  if (!notes.length || pitchClass(Math.min(...notes)) !== bass) return null
+  const intervals = new Set(notes.map((note) => pitchClass(note - root)))
+  if (!chord.requiredIntervals.every((interval) => intervals.has(interval)) ||
+    [...intervals].some((interval) => !chord.intervals.includes(interval))) return null
+  if (!shift) return name
+  const inversion = chord.slashBass ? `/${namePitch(bass, key, spelling)}` : ''
+  return `${namePitch(root, key, spelling)}${chordDefinition(chord.quality).suffix}${omissionSuffix(chord.omissions)}${inversion}`
 }
 
 export function matchingChordSuggestion(suggestions: string[], name: string, shift: TransposeStep | 0 = 0) {
@@ -171,13 +256,17 @@ export function matchingChordSuggestion(suggestions: string[], name: string, shi
   if (!chord) return null
   const root = pitchClass(chord.root + shift)
   const bass = pitchClass(chord.bass + shift)
-  return suggestions.find((suggestion) => {
+  const candidates = suggestions.flatMap((suggestion) => {
     const candidate = parseChord(suggestion)
-    return candidate?.root === root && candidate.bass === bass && candidate.quality === chord.quality
-  }) ?? null
+    return candidate?.root === root && candidate.bass === bass ? [{ candidate, suggestion }] : []
+  })
+  const exact = candidates.find(({ candidate }) => candidate.quality === chord.quality &&
+    candidate.omissions.length === chord.omissions.length && chord.omissions.every((degree) => candidate.omissions.includes(degree)))
+  if (exact || !chord.omissions.length) return exact?.suggestion ?? null
+  // Different qualities can sound the same once their defining tone is omitted.
+  return candidates.find(({ candidate }) => candidate.intervals.length === chord.intervals.length &&
+    chord.intervals.every((interval) => candidate.intervals.includes(interval)))?.suggestion ?? null
 }
-
-const CHROMATIC_DEGREES = ['1', '♭2', '2', '♭3', '3', '4', '♭5', '5', '♭6', '6', '♭7', '7']
 
 export function degreeAtFret(openNote: string, fret: number, chord: NonNullable<ReturnType<typeof parseChord>>) {
   const interval = pitchClass(midiAtFret(openNote, fret) - chord.root)
