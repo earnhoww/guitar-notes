@@ -4,3 +4,9 @@ dist/
 .preview/
 *.tsbuildinfo
 personal.md
+
+# Ignore Terraform state files and directories
+**/.terraform/*
+**/*.tfstate
+**/*.tfstate.*
+/data/**
