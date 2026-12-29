@@ -18,6 +18,7 @@ function authError(error: unknown, local?: boolean) {
   if (!(error instanceof Error)) return 'Could not sign in. Please try again.'
   const account = local ? 'username' : 'email'
   switch (error.name) {
+    case 'SessionEndpointMissing': return 'Sign-in is unavailable on this site. The session endpoint is missing.'
     case 'NotAuthorizedException':
     case 'UserNotFoundException': return 'Check your ' + account + ' and password.'
     case 'UsernameExistsException': return 'That ' + account + ' is already registered. Try signing in.'
@@ -95,7 +96,7 @@ export function AccountDialog({ cloud, session, onChange, expired, unsaved, copy
         setConfirmed(true)
         return
       }
-      const next = await cloud.signIn(name, password)
+      const next = await cloud.signIn(name, password, session?.login.sub)
       close()
       onChange(next)
     } catch (cause) {
@@ -106,10 +107,18 @@ export function AccountDialog({ cloud, session, onChange, expired, unsaved, copy
     }
   }
 
-  function signOut() {
+  async function signOut() {
     if (unsaved && !window.confirm('Changes have not reached the cloud. Export JSON first to keep a backup. Sign out anyway?')) return
-    session?.signOut()
-    onChange(null)
+    setBusy(true)
+    try {
+      await session?.signOut()
+      close()
+      onChange(null)
+    } catch {
+      setError('Could not confirm sign-out. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -135,9 +144,10 @@ export function AccountDialog({ cloud, session, onChange, expired, unsaved, copy
               <p>Copy saved ideas from this browser into your account. The originals will stay here.</p>
               <Button variant="outline" onClick={() => { copyIdeas(); close() }}>Copy browser ideas</Button>
             </div>}
+            {error && <p role="alert" className="backup-error">{error}</p>}
             <DialogFooter>
-              <Button variant="outline" onClick={signOut}><LogOut /> Sign out</Button>
-              <Button onClick={close}>Done</Button>
+              <Button variant="outline" disabled={busy} onClick={signOut}><LogOut /> Sign out</Button>
+              <Button disabled={busy} onClick={close}>Done</Button>
             </DialogFooter>
           </>
         ) : (

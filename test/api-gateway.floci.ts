@@ -49,13 +49,24 @@ test('a Cognito access token lets the user save and load their notebook through 
     await cognito('AdminDeleteUser', { UserPoolId, Username })
   })
   await cognito('AdminConfirmSignUp', { UserPoolId, Username })
-  const { AuthenticationResult } = await cognito('InitiateAuth', {
-    ClientId,
-    AuthFlow: 'USER_PASSWORD_AUTH',
-    AuthParameters: { USERNAME: Username, PASSWORD: Password },
-  })
-
-  const headers = { Authorization: `Bearer ${AuthenticationResult.AccessToken}`, Origin: origin }
+  const sessionUrl = new URL(outputs.cloud_config.value.sessionUrl)
+  assert.equal(sessionUrl.origin, endpoint)
+  function session(action: string, fields = {}, cookie = '') {
+    return fetch(sessionUrl, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Notebook-Session': '1', Cookie: cookie },
+      body: JSON.stringify({ clientId: ClientId, action, ...fields }),
+    })
+  }
+  const login = await session('login', { username: Username, password: Password })
+  assert.equal(login.status, 200)
+  const cookie = login.headers.get('set-cookie')?.split(';')[0]
+  assert.ok(cookie, 'Sign-in must set a cookie')
+  assert.ok(!/refreshToken/i.test(await login.text()))
+  const restored = await session('refresh', {}, cookie)
+  assert.equal(restored.status, 200)
+  const { accessToken } = await restored.json()
+  const headers = { Authorization: 'Bearer ' + accessToken, Origin: origin }
   assert.equal((await fetch(url, { headers })).status, 404)
   t.after(async () => {
     const key = `notebooks/${encodeURIComponent(UserSub)}.json`
@@ -77,4 +88,8 @@ test('a Cognito access token lets the user save and load their notebook through 
   assert.equal(loaded.status, 200)
   assert.equal(loaded.headers.get('etag'), saved.headers.get('etag'))
   assert.equal(await loaded.text(), body)
+
+  const logout = await session('logout', {}, cookie)
+  assert.equal(logout.status, 200)
+  assert.ok(logout.headers.get('set-cookie')?.includes('Max-Age=0'))
 })

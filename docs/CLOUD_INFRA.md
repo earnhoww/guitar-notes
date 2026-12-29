@@ -47,9 +47,17 @@ npm run deploy:frontend
 terraform -chdir=infrastructure/environments/aws output -raw frontend_url
 ```
 
-Open the printed URL. For frontend changes, repeat `npm run deploy:frontend`. Use `npm run deploy:frontend -- --dry-run` to build with the deployed backend settings without uploading. The script updates `dist/cloud.json` and leaves local development settings untouched. It uploads hashed assets before HTML and keeps old hashes for existing tabs. The bucket must be emptied before destroying it. Rebuild the Lambda before applying backend changes and republish the frontend if endpoints or login settings change.
+Open the printed URL. For frontend changes, repeat `npm run deploy:frontend`. Use `npm run deploy:frontend -- --dry-run` to build with the deployed backend settings without uploading. Before publishing, the script sends a cookie-free refresh to the public site. A healthy session endpoint returns HTTP 401 and an empty JSON object. A 404 indicates a missing route or incomplete deployment. The script updates `dist/cloud.json` and leaves local development settings untouched. It uploads hashed assets before HTML and keeps old hashes for existing tabs. The bucket must be emptied before destroying it. Rebuild the Lambda before applying backend changes and republish the frontend if endpoints or login settings change.
 
 To use the AWS backend locally, run `npm run cloud:configure -- aws`, then `docker compose up -d --build` or `npm run dev`. The ignored `public/cloud.json` contains only public Terraform outputs. Keep AWS credentials and OAuth secrets out of the frontend.
+
+## Persistent sessions
+
+Rebuild the Lambda and apply Terraform before publishing this frontend. The change creates a session HTTP API and updates the CloudFront distribution, Lambda and Cognito app client. The deployment identity needs permission to create and manage the additional API, routes, stage, integration and Lambda invocation permission. Refresh local settings with `npm run cloud:configure -- local` or `npm run cloud:configure -- aws`, then restart Vite or rebuild the frontend container. Existing users need to sign in once after upgrading.
+
+CloudFront routes `POST /auth/session` to the session API without caching. Vite and Nginx proxy the same path using the generated `sessionUrl`. For Vite environment overrides, also set `VITE_SESSION_URL` to this Terraform output. Use localhost for development. The backend checks the frontend origin, client ID, JSON content type and a custom request header. The session API does not enable cross-origin requests.
+
+The Lambda exchanges passwords or Google authorization codes with Cognito. Only a short-lived access token and display information return in JSON. The host-only refresh cookie uses `HttpOnly`, `SameSite=Lax`, `Path=/auth` and a fixed 30-day lifetime. It uses `Secure` except in the local Floci emulator. Refreshing never extends the cookie. Keep Cognito refresh token rotation disabled with this implementation. Sign-out clears the cookie and attempts Cognito revocation. Already issued access tokens in other open tabs can remain usable until expiry. Do not log session request bodies, cookies or response headers.
 
 ## Verify
 

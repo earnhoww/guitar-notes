@@ -23,14 +23,15 @@ function readSidebarOpen() {
   }
 }
 
-export function App({ cloud, initialSession, googleError }: {
-  cloud: Cloud | null; initialSession: Session | null; googleError: boolean
+export function App({ cloud, initialSession, googleError, restoreError }: {
+  cloud: Cloud | null; initialSession: Session | null; googleError: boolean; restoreError: boolean
 }) {
   const [session, setSession] = useState(initialSession)
-  const [showError, setShowError] = useState(googleError)
+  const [showError, setShowError] = useState(googleError || restoreError)
   return <>
     {showError && <div className="sync-notice" role="alert">
-      <p>Google sign-in didn’t finish. Try again with the same account.</p>
+      <p>{googleError ? 'Google sign-in did not finish. Try again with the same account.'
+        : 'Could not restore your cloud session. You are using the browser notebook. Reload to retry.'}</p>
       <Button size="sm" variant="outline" onClick={() => setShowError(false)}>Dismiss</Button>
     </div>}
     <NotebookApp key={session?.draftKey ?? 'browser'} cloud={cloud} session={session}
@@ -194,8 +195,7 @@ function NotebookApp({ cloud, session, onSession }: {
               {sidebarOpen ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
             </Button>
             <div className="breadcrumb">
-              <span>Notebook</span>
-              {selected && <><ChevronRight size={14} aria-hidden="true" /><span className="current-crumb">{selected.title}</span></>}
+              {selected && <><span className="current-crumb">{selected.title}</span></>}
             </div>
           </div>
           <div className="topbar-status">

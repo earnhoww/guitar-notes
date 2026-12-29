@@ -48,25 +48,3 @@ export function consumeGoogleCode(clientId: string, params: URLSearchParams) {
     grant: { grant_type: 'authorization_code', code, redirect_uri: pending.redirect, code_verifier: pending.verifier },
   }
 }
-
-// Both grants go to Cognito. Only Cognito exchanges credentials with Google.
-export async function oauthTokens({ clientId, oauthOrigin, local }: CloudConfig, grant: Record<string, string>) {
-  if (!oauthOrigin) throw new Error('Google sign-in is disabled.')
-  const response = await fetch(local ? '/cognito-idp/oauth2/token' : new URL('/oauth2/token', oauthOrigin), {
-    method: 'POST',
-    body: new URLSearchParams({ client_id: clientId, ...grant }),
-    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000),
-  })
-  const data = await response.json()
-  if (!response.ok || !data.access_token) {
-    const error = new Error('Cognito could not complete sign-in.')
-    if (data.error === 'invalid_grant') error.name = 'NotAuthorizedException'
-    throw error
-  }
-  return {
-    AccessToken: data.access_token as string,
-    RefreshToken: data.refresh_token as string | undefined,
-    ExpiresIn: Number(data.expires_in),
-    IdToken: data.id_token as string | undefined,
-  }
-}

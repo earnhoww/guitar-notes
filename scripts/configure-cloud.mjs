@@ -6,5 +6,7 @@ if (!['local', 'aws'].includes(target)) throw new Error('Usage: npm run cloud:co
 
 // Export only the public browser settings.
 const config = execFileSync('terraform', ['-chdir=infrastructure/environments/' + target, 'output', '-json', 'cloud_config'], { encoding: 'utf8' })
-writeFileSync('public/cloud.json', JSON.stringify(JSON.parse(config), null, 2) + '\n')
+const settings = JSON.parse(config)
+if (!settings.sessionUrl) throw new Error('Apply the session infrastructure before configuring this frontend.')
+writeFileSync('public/cloud.json', JSON.stringify(settings, null, 2) + '\n')
 console.log('Configured the frontend for ' + target + '.')

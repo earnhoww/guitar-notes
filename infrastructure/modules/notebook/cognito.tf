@@ -33,10 +33,12 @@ resource "aws_cognito_identity_provider" "google" {
 }
 
 resource "aws_cognito_user_pool_client" "notebook" {
-  name                = "guitar-notes-web"
-  user_pool_id        = aws_cognito_user_pool.notebook.id
-  generate_secret     = false
-  explicit_auth_flows = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
+  name                    = "guitar-notes-web"
+  user_pool_id            = aws_cognito_user_pool.notebook.id
+  generate_secret         = false
+  refresh_token_validity  = 30
+  enable_token_revocation = true
+  explicit_auth_flows     = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
 
   supported_identity_providers         = local.google_enabled ? ["COGNITO", aws_cognito_identity_provider.google[0].provider_name] : ["COGNITO"]
   allowed_oauth_flows_user_pool_client = local.google_enabled

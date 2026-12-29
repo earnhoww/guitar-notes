@@ -1,6 +1,6 @@
-import type { AuthenticationResultType, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider'
+import type { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider'
 import { NOTEBOOK_VERSION, readNotebook, type Notebook } from './notebook.ts'
-import { consumeGoogleCode, oauthTokens } from './google-auth.ts'
+import { consumeGoogleCode } from './google-auth.ts'
 
 export type CloudConfig = { notebookUrl: string; clientId: string; region: string; local?: boolean; oauthOrigin?: string | null }
 export type CloudCopy = { notebook: Notebook; etag: string | null }
@@ -43,7 +43,8 @@ export async function loadCloudConfig(): Promise<CloudConfig | null> {
 export class SessionExpired extends Error {}
 export class SaveConflict extends Error {}
 
-type Login = { username: string; sub: string; refreshToken: string; google?: boolean }
+type Login = { username: string; sub: string; google: boolean }
+type SessionResult = { accessToken: string; expiresIn: number; username: string; google: boolean }
 
 export class Cloud {
   readonly config: CloudConfig
@@ -57,24 +58,43 @@ export class Cloud {
 
   // Load the SDK only when the user needs an account operation.
   async auth() {
-    const { CognitoIdentityProviderClient, SignUpCommand, ConfirmSignUpCommand, InitiateAuthCommand, RevokeTokenCommand } =
+    const { CognitoIdentityProviderClient, SignUpCommand, ConfirmSignUpCommand } =
       await import('@aws-sdk/client-cognito-identity-provider')
     this.client ??= new CognitoIdentityProviderClient({
       region: this.config.region,
       endpoint: this.config.local ? new URL('/cognito', location.origin).href : undefined,
       maxAttempts: 1,
     })
-    return { client: this.client, SignUpCommand, ConfirmSignUpCommand, InitiateAuthCommand, RevokeTokenCommand }
+    return { client: this.client, SignUpCommand, ConfirmSignUpCommand }
   }
 
-  restore() {
-    try {
-      const login = JSON.parse(sessionStorage.getItem(this.sessionKey) ?? 'null')
-      if (login?.username && login.sub && login.refreshToken) return new Session(this, login)
-    } catch {
-      // Browsers that block storage can still sign in for the current page.
+  async sessionRequest(action: string, fields: object = {}): Promise<SessionResult> {
+    const response = await fetch('/auth/session', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+      headers: { 'Content-Type': 'application/json', 'X-Notebook-Session': '1' },
+      body: JSON.stringify({ action, clientId: this.config.clientId, ...fields }),
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (response.status === 404 || response.status === 405) {
+      throw Object.assign(new Error('Session endpoint missing.'), { name: 'SessionEndpointMissing' })
     }
-    return null
+    const result = await response.json()
+    if (response.status === 401 && action === 'refresh') throw new SessionExpired()
+    if (!response.ok) throw Object.assign(new Error('Session request failed.'), { name: result.name ?? 'Error' })
+    return result
+  }
+
+  async restore() {
+    try {
+      // Remove credentials left by older versions of the app.
+      sessionStorage.removeItem(this.sessionKey)
+    } catch { /* Storage can be disabled. */ }
+    try {
+      return new Session(this, await this.sessionRequest('refresh'))
+    } catch (error) {
+      if (error instanceof SessionExpired) return null
+      throw error
+    }
   }
 
   async register(Username: string, Password: string) {
@@ -88,27 +108,16 @@ export class Cloud {
     await client.send(new ConfirmSignUpCommand({ ClientId: this.config.clientId, Username, ConfirmationCode }))
   }
 
-  async signIn(username: string, password: string) {
-    const { client, InitiateAuthCommand } = await this.auth()
-    const { AuthenticationResult: result } = await client.send(new InitiateAuthCommand({
-      AuthFlow: 'USER_PASSWORD_AUTH', ClientId: this.config.clientId,
-      AuthParameters: { USERNAME: username, PASSWORD: password },
-    }))
-    if (!result?.AccessToken || !result.RefreshToken) throw new Error('Sign-in did not complete.')
-    const login = { username, sub: subject(result.AccessToken), refreshToken: result.RefreshToken }
-    return new Session(this, login, result)
+  async signIn(username: string, password: string, expectedSub?: string) {
+    return new Session(this, await this.sessionRequest('login', { username, password, expectedSub }))
   }
 
   async finishGoogle(params: URLSearchParams) {
     if (!this.config.oauthOrigin) throw new Error('Google sign-in is disabled.')
     const { grant, expectedSub } = consumeGoogleCode(this.config.clientId, params)
-    const result = await oauthTokens(this.config, grant)
-    const sub = subject(result.AccessToken)
-    if (!result.RefreshToken || (expectedSub && sub !== expectedSub)) throw new SessionExpired()
-    // Email is a display label only. Notebook ownership always comes from the access token.
-    const email = result.IdToken && claimsOf(result.IdToken).email
-    const username = typeof email === 'string' && email ? email : 'Google account'
-    return new Session(this, { username, sub, refreshToken: result.RefreshToken, google: true }, result)
+    return new Session(this, await this.sessionRequest('google', {
+      code: grant.code, verifier: grant.code_verifier, expectedSub,
+    }))
   }
 }
 
@@ -133,56 +142,28 @@ export class Session {
   private renewing?: Promise<void>
   private closed = false
 
-  constructor(cloud: Cloud, login: Login, result?: AuthenticationResultType) {
+  constructor(cloud: Cloud, result: SessionResult) {
     this.cloud = cloud
-    this.login = login
-    this.draftKey = cloud.sessionKey + ':draft:' + login.sub
-    if (result) this.setTokens(result)
+    this.login = { sub: subject(result.accessToken), username: result.username, google: result.google }
+    this.draftKey = cloud.sessionKey + ':draft:' + this.login.sub
+    this.setTokens(result)
   }
 
-  private setTokens(result?: AuthenticationResultType) {
-    if (this.closed || !result?.AccessToken || subject(result.AccessToken) !== this.login.sub) throw new SessionExpired()
-    this.accessToken = result.AccessToken
-    this.expires = Date.now() + (result.ExpiresIn ?? 3600) * 1000
-    if (result.RefreshToken) this.login.refreshToken = result.RefreshToken
-    try {
-      sessionStorage.setItem(this.cloud.sessionKey, JSON.stringify(this.login))
-    } catch {
-      // Session remains in memory.
-    }
+  private setTokens(result: SessionResult) {
+    if (this.closed || subject(result.accessToken) !== this.login.sub) throw new SessionExpired()
+    this.accessToken = result.accessToken
+    this.expires = Date.now() + (result.expiresIn ?? 3600) * 1000
   }
 
-  signOut() {
+  async signOut() {
+    await this.cloud.sessionRequest('logout')
     this.closed = true
-    try {
-      sessionStorage.removeItem(this.cloud.sessionKey)
-    } catch {
-      // Storage is unavailable.
-    }
-    void this.cloud.auth().then(({ client, RevokeTokenCommand }) => client.send(new RevokeTokenCommand({
-      ClientId: this.cloud.config.clientId, Token: this.login.refreshToken,
-    }))).catch(() => { /* Local sign-out works offline. */ })
+    this.accessToken = undefined
   }
 
   private async refresh() {
     try {
-      if (this.login.google) {
-        this.setTokens(await oauthTokens(this.cloud.config, {
-          grant_type: 'refresh_token', refresh_token: this.login.refreshToken,
-        }))
-        return
-      }
-      const { client, InitiateAuthCommand } = await this.cloud.auth()
-      const response = await client.send(new InitiateAuthCommand({
-        ClientId: this.cloud.config.clientId, AuthFlow: 'REFRESH_TOKEN_AUTH',
-        AuthParameters: { REFRESH_TOKEN: this.login.refreshToken },
-      }))
-      this.setTokens(response.AuthenticationResult)
-    } catch (error) {
-      if (error instanceof Error && ['NotAuthorizedException', 'UserNotFoundException'].includes(error.name)) {
-        throw new SessionExpired()
-      }
-      throw error
+      this.setTokens(await this.cloud.sessionRequest('refresh', { expectedSub: this.login.sub }))
     } finally {
       this.renewing = undefined
     }

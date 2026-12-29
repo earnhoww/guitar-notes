@@ -36,6 +36,8 @@ For **Continue with Google**, follow the [optional Google OAuth setup](docs/CLOU
 3. Sign in to open your account's notebook. To bring in existing ideas, choose **Copy browser ideas** in the empty workspace or under your username. The original browser notebook stays on this device.
 4. Wait for **Cloud synced** before closing the tab. Sign out under your username to reopen the browser notebook.
 
+Email and Google sign-in persist for up to 30 days in this browser, including after closing a tab. Sign out before leaving a shared device. Clearing site cookies also ends automatic sign-in. Unsynced drafts still belong to the current tab.
+
 A second browser can open the same account. Reload to fetch new edits. If another session saves first, choose **Keep both** to retain differing ideas as separate copies or **Use cloud version** to discard your draft. **Export draft** downloads a JSON backup before you decide.
 
 ## Use the notebook

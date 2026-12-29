@@ -67,8 +67,11 @@ resource "aws_lambda_function" "notebook" {
 
   environment {
     variables = merge({
-      NOTEBOOK_BUCKET = local.notebook_bucket.bucket
-    }, local.use_floci ? { AWS_ENDPOINT_URL_S3 = "http://floci:4566" } : {})
+      NOTEBOOK_BUCKET   = local.notebook_bucket.bucket
+      SESSION_CLIENT_ID = aws_cognito_user_pool_client.notebook.id
+      SESSION_ORIGINS   = jsonencode(var.frontend_origins)
+      SESSION_OAUTH_URL = !local.google_enabled ? "" : local.use_floci ? "http://floci:4566/cognito-idp/oauth2/token" : "https://${aws_cognito_user_pool_domain.notebook[0].domain}.auth.${var.aws_region}.amazoncognito.com/oauth2/token"
+    }, local.use_floci ? { AWS_ENDPOINT_URL_S3 = "http://floci:4566", SESSION_FLOCI = "http://floci:4566" } : {})
   }
 
   depends_on = [aws_iam_role_policy.notebook]

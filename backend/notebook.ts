@@ -5,15 +5,13 @@ import {
   S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { readNotebook } from "../src/lib/notebook.ts";
+import { handleSession, type SessionEvent } from "./session.ts";
 
-type NotebookEvent = {
+type NotebookEvent = SessionEvent & {
   requestContext?: {
     http?: { method?: string };
     authorizer?: { jwt?: { claims?: Record<string, unknown> } };
   };
-  headers?: Record<string, string | undefined>;
-  body?: string;
-  isBase64Encoded?: boolean;
 };
 
 const endpoint =
@@ -149,6 +147,7 @@ async function saveNotebook(event: NotebookEvent, Bucket: string, Key: string) {
 }
 
 export async function handler(event: NotebookEvent) {
+  if (event?.requestContext?.http?.method === "POST") return handleSession(event);
   const claims = event?.requestContext?.authorizer?.jwt?.claims;
   if (
     typeof claims?.sub !== "string" ||

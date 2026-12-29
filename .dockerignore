@@ -6,6 +6,7 @@
 !index.html
 !tsconfig.json
 !vite.config.ts
+!scripts/session-proxy.ts
 !public/
 !public/**
 !src/

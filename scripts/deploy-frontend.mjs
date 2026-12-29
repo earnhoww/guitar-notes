@@ -12,9 +12,23 @@ const outputs = JSON.parse(execFileSync('terraform', [
 const config = outputs.cloud_config.value
 const bucket = outputs.frontend_bucket?.value
 const url = outputs.frontend_url?.value
-if (!dryRun && (!/^guitar-notes-web-[a-z0-9-]+$/.test(bucket) ||
+if (!dryRun && (!config.sessionUrl || !/^guitar-notes-web-[a-z0-9-]+$/.test(bucket) ||
     bucket === outputs.notebook_bucket.value || !outputs.frontend_origins.value.includes(url))) {
   throw new Error('Apply the AWS frontend infrastructure before publishing.')
+}
+
+// Terraform can export the API URL before the route, integration or stage exists.
+// A refresh with no cookies must reach the Lambda and return a signed-out response.
+if (!dryRun) {
+  const response = await fetch(new URL('/auth/session', url), {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000),
+    headers: { Origin: url, 'Content-Type': 'application/json', 'X-Notebook-Session': '1' },
+    body: JSON.stringify({ action: 'refresh', clientId: config.clientId }),
+  })
+  if (response.status !== 401 || !response.headers.get('content-type')?.includes('application/json') ||
+      (await response.text()).trim() !== '{}') {
+    throw new Error(`Session check failed (HTTP ${response.status}). Verify the session API, Lambda integration and CloudFront routing before publishing.`)
+  }
 }
 
 // Always load dist/cloud.json at runtime, even with local Vite overrides.

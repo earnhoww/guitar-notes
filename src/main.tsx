@@ -11,7 +11,8 @@ async function start() {
   const callback = takeCallback()
   const config = await loadCloudConfig()
   const cloud = config ? new Cloud(config) : null
-  let session = cloud?.restore() ?? null
+  let session = null
+  let restoreError = false
   let googleError = false
   if (callback && cloud) {
     try {
@@ -20,9 +21,16 @@ async function start() {
       googleError = true
     }
   }
+  if (cloud && !session) {
+    try {
+      session = await cloud.restore()
+    } catch {
+      restoreError = true
+    }
+  }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App cloud={cloud} initialSession={session} googleError={googleError} />
+      <App restoreError={restoreError} cloud={cloud} initialSession={session} googleError={googleError} />
     </StrictMode>,
   )
 }

@@ -25,6 +25,10 @@ run "private_origin" {
     error_message = "Add the distribution to the configured notebook origins."
   }
   assert {
+    condition     = aws_cloudfront_distribution.frontend.ordered_cache_behavior[0].path_pattern == "/auth/session" && aws_cloudfront_distribution.frontend.ordered_cache_behavior[0].max_ttl == 0 && contains(aws_cloudfront_distribution.frontend.ordered_cache_behavior[0].allowed_methods, "POST")
+    error_message = "Session requests must reach the API without caching."
+  }
+  assert {
     condition     = output.frontend_url == "https://example.cloudfront.net" && aws_cloudfront_distribution.frontend.default_cache_behavior[0].viewer_protocol_policy == "redirect-to-https"
     error_message = "Publish the CloudFront HTTPS URL and redirect HTTP requests."
   }

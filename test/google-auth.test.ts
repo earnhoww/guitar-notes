@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { consumeGoogleCode, oauthTokens, startGoogle } from '../src/lib/google-auth.ts'
+import { consumeGoogleCode, startGoogle } from '../src/lib/google-auth.ts'
 
 import { parseCloudConfig } from '../src/lib/cloud.ts'
 
@@ -64,14 +64,4 @@ test('cloud settings require regional AWS endpoints', () => {
   assert.equal(parseCloudConfig({ ...local, notebookUrl: 'http://example.com:4566/notebook' }), null)
   assert.equal(parseCloudConfig({ ...config, local: true })?.local, undefined)
   assert.equal(parseCloudConfig({ ...config, oauthOrigin: 'https://example.org' }), null)
-})
-
-test('OAuth refresh goes directly to the Cognito domain', async t => {
-  t.mock.method(globalThis, 'fetch', async (url: URL, init: RequestInit) => {
-    assert.equal(url.href, config.oauthOrigin + '/oauth2/token')
-    assert.equal(String(init.body), 'client_id=notebook-web&grant_type=refresh_token&refresh_token=sample')
-    return Response.json({ access_token: 'renewed', expires_in: 3600 })
-  })
-  const tokens = await oauthTokens(config, { grant_type: 'refresh_token', refresh_token: 'sample' })
-  assert.equal(tokens.AccessToken, 'renewed')
 })
