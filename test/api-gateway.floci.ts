@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { test } from 'node:test'
+
+const endpoint = 'http://127.0.0.1:4566'
+const origin = 'http://localhost:5173'
+const outputs = JSON.parse(execFileSync('terraform', ['-chdir=infrastructure', 'output', '-json'], { encoding: 'utf8' }))
+const url = new URL(outputs.notebook_url.value)
+assert.equal(url.origin, endpoint)
+
+async function cognito(action: string, body: object) {
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-amz-json-1.1',
+      'X-Amz-Target': `AWSCognitoIdentityProviderService.${action}`,
+    },
+    body: JSON.stringify(body),
+  })
+  const result = await response.json()
+  assert.ok(response.ok, `${action} failed: ${result.message}`)
+  return result
+}
+
+test('the gateway requires a token but accepts browser preflight', async () => {
+  assert.equal((await fetch(url)).status, 401)
+  assert.equal((await fetch(url, { method: 'PUT' })).status, 401)
+  const response = await fetch(url, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: origin,
+      'Access-Control-Request-Method': 'PUT',
+      'Access-Control-Request-Headers': 'authorization,content-type,if-none-match',
+    },
+  })
+  assert.ok(response.ok)
+  assert.equal(response.headers.get('access-control-allow-origin'), origin)
+  assert.match(response.headers.get('access-control-allow-headers') ?? '', /if-none-match/i)
+})
+
+test('a Cognito access token lets the user save and load their notebook through HTTP', async (t) => {
+  const ClientId = outputs.user_pool_client_id.value
+  const UserPoolId = outputs.user_pool_id.value
+  const Username = `gateway-test-${randomUUID()}`
+  const Password = `Test1!${randomUUID()}`
+  const { UserSub } = await cognito('SignUp', { ClientId, Username, Password })
+  t.after(async () => {
+    await cognito('AdminDeleteUser', { UserPoolId, Username })
+  })
+  await cognito('AdminConfirmSignUp', { UserPoolId, Username })
+  const { AuthenticationResult } = await cognito('InitiateAuth', {
+    ClientId,
+    AuthFlow: 'USER_PASSWORD_AUTH',
+    AuthParameters: { USERNAME: Username, PASSWORD: Password },
+  })
+
+  const headers = { Authorization: `Bearer ${AuthenticationResult.AccessToken}`, Origin: origin }
+  assert.equal((await fetch(url, { headers })).status, 404)
+  t.after(async () => {
+    const key = `notebooks/${encodeURIComponent(UserSub)}.json`
+    const deleted = await fetch(`${endpoint}/guitar-notes-bucket/${key}`, { method: 'DELETE' })
+    assert.ok(deleted.ok)
+  })
+
+  const body = JSON.stringify({ version: 2, ideas: [] })
+  const saved = await fetch(url, {
+    method: 'PUT',
+    headers: { ...headers, 'Content-Type': 'application/json', 'If-None-Match': '*' },
+    body,
+  })
+  assert.equal(saved.status, 201)
+  assert.ok(saved.headers.get('etag'))
+  assert.match(saved.headers.get('access-control-expose-headers') ?? '', /etag/i)
+
+  const loaded = await fetch(url, { headers })
+  assert.equal(loaded.status, 200)
+  assert.equal(loaded.headers.get('etag'), saved.headers.get('etag'))
+  assert.equal(await loaded.text(), body)
+})

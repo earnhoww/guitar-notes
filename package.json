@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",
-    "test:floci": "node --test test/notebook.floci.ts"
+    "test:floci": "node --test test/notebook.floci.ts",
+    "test:gateway": "node --test test/api-gateway.floci.ts"
   },
   "engines": {
     "node": ">=24.0.0"

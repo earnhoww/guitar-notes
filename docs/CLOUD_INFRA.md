@@ -1,22 +1,31 @@
 ### Lambda + API Gateway
 
-The TypeScript Lambda handles HTTP API payload format 2.0 for `GET /notebook` and `PUT /notebook`. It uses the `sub` from API Gateway's verified Cognito access-token claims to choose `notebooks/<sub>.json` in S3. Connect both routes to the Lambda with a Cognito JWT authorizer when setting up API Gateway. For a separate frontend origin, allow `Authorization`, `Content-Type`, `If-Match`, and `If-None-Match` in CORS and expose `ETag`.
+Terraform creates an HTTP API with a Cognito JWT authorizer on `GET /notebook` and `PUT /notebook`. Both routes invoke the same Lambda using payload format 2.0. The handler checks that the token is an access token and uses its `sub` to choose `notebooks/<sub>.json` in S3. CORS allows the local Vite and Docker origins on ports 5173 and 8080 and exposes `ETag` to the browser.
 
 - `GET` returns the saved notebook and its `ETag`, or `404` before the first save.
 - The first `PUT` sends `If-None-Match: *`. Subsequent saves send `If-Match` with the quoted ETag from the last successful read or write.
 - A successful write returns the new `ETag`. On `412` or `409`, fetch the current cloud version and preserve the local draft for the user to resolve.
 - The Lambda accepts notebook bodies up to 2 MiB to leave room for the Lambda request and response envelopes.
 
-Build the handler and provision it from the repository root with Floci running.
+Run these commands from the repository root. Back up any local S3 data before recreating Floci because the emulator can lose in-memory resources on restart.
 
 ```powershell
+docker compose up -d floci floci-ui
 npm run build:backend
 terraform -chdir=infrastructure init
 terraform -chdir=infrastructure plan
 terraform -chdir=infrastructure apply
+terraform -chdir=infrastructure output
+npm run test:gateway
 ```
 
-Terraform packages `backend/dist/notebook.mjs` as a ZIP and deploys `guitar-notes-notebook`. You can invoke it directly in Floci with a local test event before API Gateway is configured. Floci needs access to its Docker daemon to [start the Lambda runtime](https://floci.io/floci/services/lambda/#docker-socket-requirement).
+The gateway test reads `notebook_url`, `user_pool_id`, and `user_pool_client_id` from Terraform. It checks unauthenticated requests and browser preflight, signs in a temporary Cognito user, then saves and retrieves a notebook over HTTP. It removes the test user and notebook afterward.
+
+The [local JWT issuer setting](https://floci.io/floci/services/api-gateway/#jwt-issuer-network-policy) lets API Gateway fetch Cognito's signing keys at `http://127.0.0.1:4566` inside Floci. Keep this setting local to the loopback-bound emulator. Lambda runs in a separate container and reaches S3 at `http://floci:4566` over the Compose network.
+
+### Direct Lambda tests
+
+Terraform packages `backend/dist/notebook.mjs` as a ZIP and deploys `guitar-notes-notebook`. Floci needs access to its Docker daemon to [start the Lambda runtime](https://floci.io/floci/services/lambda/#docker-socket-requirement). Run `npm run test:floci` to invoke Lambda directly with simulated claims like these.
 
 ```json
 {

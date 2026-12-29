@@ -65,7 +65,11 @@ resource "aws_lambda_function" "notebook" {
   source_code_hash = data.archive_file.notebook.output_base64sha256
 
   environment {
-    variables = { NOTEBOOK_BUCKET = local.notebook_bucket.bucket }
+    variables = {
+      NOTEBOOK_BUCKET = local.notebook_bucket.bucket
+      # Lambda runs in a separate container on the Compose network.
+      AWS_ENDPOINT_URL_S3 = "http://floci:4566"
+    }
   }
 
   depends_on = [aws_iam_role_policy.notebook]

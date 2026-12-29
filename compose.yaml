@@ -9,7 +9,9 @@ services:
     ports:
       - "127.0.0.1:4566:4566"
     environment:
-      FLOCI_HOSTNAME: floci
+      # API Gateway fetches this emulator's Cognito signing keys over loopback.
+      FLOCI_BASE_URL: http://127.0.0.1:4566
+      FLOCI_SECURITY_ALLOW_PRIVATE_JWT_TARGETS: "true"
     volumes:
       - ./data:/app/data
       - /var/run/docker.sock:/var/run/docker.sock
