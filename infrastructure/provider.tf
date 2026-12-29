@@ -4,6 +4,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.7"
+    }
   }
 }
 
@@ -25,5 +29,7 @@ provider "aws" {
     sqs            = "http://localhost:4566"
     ssm            = "http://localhost:4566"
     lambda         = "http://localhost:4566"
+    iam            = "http://localhost:4566"
+    logs           = "http://localhost:4566"
   }
 }
