@@ -21,6 +21,19 @@ npm run dev
 
 Open the local URL printed by Vite.
 
+## Sign in to a local cloud notebook
+
+Follow the [Floci and Terraform setup](docs/CLOUD_INFRA.md) to enable the **Sign in** button. Without cloud configuration the app continues to work in browser-only mode.
+
+For **Continue with Google**, follow the [optional Google OAuth setup](docs/CLOUD_INFRA.md#google-sign-in). Google sign-in and password sign-in create separate notebooks.
+
+1. Open [localhost:8080](http://localhost:8080) or [localhost:5173](http://localhost:5173) on the computer running Floci.
+2. Choose **Sign in**, then **Create account**. Use a test password and enter `123456` for the local emulator confirmation code.
+3. Sign in to open your account's notebook. To bring in existing ideas, choose **Copy browser ideas** in the empty workspace or under your username. The original browser notebook stays on this device.
+4. Wait for **Cloud synced** before closing the tab. Sign out under your username to reopen the browser notebook.
+
+A second browser can open the same account on this computer. Reload to fetch new edits. If another session saves first, choose **Keep both** to retain differing ideas as separate copies or **Use cloud version** to discard your draft. **Export draft** downloads a JSON backup before you decide.
+
 ## Use the notebook
 
 Create an idea, choose a key if you have one, and open the fretboard visualiser. Click a position or type six positions from the 6th to the 1st string. Use `x` for mute and `0` for open, as in `x32000`. Separate positions with spaces for frets above 9, as in `x x 10 12 12 10`. In the fretboard, use the arrow keys to move and Enter or Space to select a position.
@@ -41,7 +54,7 @@ Use **Transpose −1 / +1** to move the current shape by one semitone within fre
 
 Use **♯ / ♭** to choose how notes and chord suggestions are spelled. Sharps are selected by default. Use **Play chord** to hear the current fingering through the built-in synth.
 
-Ideas autosave in the current browser profile and site address. Use **Export JSON** and **Import JSON** to back up or move ideas between browsers. Import adds to the existing notebook and assigns fresh IDs when needed. Version 1 notebooks and backups load in standard tuning.
+Signed-out ideas autosave in the current browser profile and site address. Use **Export JSON** and **Import JSON** to back up or move ideas between browsers. Import adds to the existing notebook and assigns fresh IDs when needed. Version 1 notebooks and backups load in standard tuning.
 
 Each idea supports one progression and 24 frets. For minor keys, automatic roles cover natural minor plus dominant chords that fit harmonic minor.
 

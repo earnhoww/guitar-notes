@@ -4,9 +4,13 @@ dist/
 .preview/
 *.tsbuildinfo
 personal.md
+/public/cloud.json
+.env*.local
 
 # Ignore Terraform state files and directories
 **/.terraform/*
 **/*.tfstate
 **/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
 /data/**

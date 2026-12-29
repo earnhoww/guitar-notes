@@ -153,6 +153,16 @@ button[data-variant="outline"] { border-color: var(--line); }
 .current-crumb { overflow: hidden; color: var(--ink); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .save-status { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--sage); color: var(--pine); font-size: .8125rem; font-weight: 650; }
 .save-status[data-error="true"] { background: var(--rust-light); color: var(--rust); }
+.account-button { min-width: 0; max-width: 170px; flex-shrink: 1; color: var(--pine); }
+.account-button span { overflow: hidden; text-overflow: ellipsis; }
+.account-dialog { max-width: min(420px, calc(100% - 28px)); max-height: calc(100dvh - 28px); overflow: auto; overflow-wrap: anywhere; }
+.account-dialog small, .copy-browser { color: var(--muted); font-size: .85rem; }
+.copy-browser { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 16px; }
+.account-dialog .backup-error, .account-dialog .backup-result { margin: 12px 0 0; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: .8rem; color: var(--muted); }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.sync-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--rust-light); color: var(--rust); padding: 14px clamp(15px, 3vw, 48px); font-size: .9rem; }
+.sync-notice p { flex: 1 1 280px; }
 
 .workspace {
   max-width: 1600px;
@@ -464,7 +474,9 @@ button.fret-wire:hover:not(:disabled) { background: #396151; }
   .backup-result, .backup-error { flex: 1 0 100%; }
   .topbar { min-height: 49px; gap: 6px; padding: 7px 15px; }
   .breadcrumb { gap: 5px; font-size: .8125rem; }
-  .topbar-status { gap: 4px; max-width: 62%; }
+  .topbar-status { gap: 4px; max-width: 75%; flex-wrap: wrap; justify-content: flex-end; }
+  .account-button { max-width: 105px; }
+  .topbar:has(.account-button) .breadcrumb { display: none; }
   .save-status { padding: 3px 7px; }
   .workspace { padding: 21px 15px 30px; }
   .idea-hero { position: relative; margin-bottom: 15px; }

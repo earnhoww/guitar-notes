@@ -4,9 +4,27 @@ import '@fontsource-variable/dm-sans'
 import '@fontsource/instrument-serif/400.css'
 import './index.css'
 import { App } from './app'
+import { Cloud, loadCloudConfig } from './lib/cloud'
+import { takeCallback } from './lib/google-auth'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+async function start() {
+  const callback = takeCallback()
+  const config = await loadCloudConfig()
+  const cloud = config ? new Cloud(config) : null
+  let session = cloud?.restore() ?? null
+  let googleError = false
+  if (callback && cloud) {
+    try {
+      session = await cloud.finishGoogle(callback)
+    } catch {
+      googleError = true
+    }
+  }
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App cloud={cloud} initialSession={session} googleError={googleError} />
+    </StrictMode>,
+  )
+}
+
+void start()
