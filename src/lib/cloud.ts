@@ -2,23 +2,42 @@ import type { AuthenticationResultType, CognitoIdentityProviderClient } from '@a
 import { NOTEBOOK_VERSION, readNotebook, type Notebook } from './notebook.ts'
 import { consumeGoogleCode, oauthTokens } from './google-auth.ts'
 
-export type CloudConfig = { notebookUrl: string; clientId: string; googleEnabled?: boolean }
+export type CloudConfig = { notebookUrl: string; clientId: string; region: string; local?: boolean; oauthOrigin?: string | null }
 export type CloudCopy = { notebook: Notebook; etag: string | null }
 
+export function parseCloudConfig(config: CloudConfig): CloudConfig | null {
+  const { region, clientId, notebookUrl, oauthOrigin } = config
+  if (!clientId || !/^[a-z]{2}(-[a-z]+)+-\d+$/.test(region)) return null
+  const api = new URL(notebookUrl)
+  if (api.origin === 'http://127.0.0.1:4566') {
+    if (oauthOrigin && oauthOrigin !== api.origin) return null
+    return { region, clientId, notebookUrl, oauthOrigin, local: true }
+  }
+  if (api.protocol !== 'https:' || !api.hostname.endsWith('.execute-api.' + region + '.amazonaws.com')) return null
+  if (oauthOrigin) {
+    const oauth = new URL(oauthOrigin)
+    if (oauth.protocol !== 'https:' || !oauth.hostname.endsWith('.auth.' + region + '.amazoncognito.com')) return null
+  }
+  return { region, clientId, notebookUrl, oauthOrigin }
+}
+
 export async function loadCloudConfig(): Promise<CloudConfig | null> {
-  const { VITE_NOTEBOOK_URL, VITE_COGNITO_CLIENT_ID } = import.meta.env
-  if (VITE_NOTEBOOK_URL && VITE_COGNITO_CLIENT_ID) {
-    return { notebookUrl: VITE_NOTEBOOK_URL, clientId: VITE_COGNITO_CLIENT_ID, googleEnabled: import.meta.env.VITE_GOOGLE_ENABLED === 'true' }
-  }
+  const { VITE_NOTEBOOK_URL, VITE_COGNITO_CLIENT_ID, VITE_AWS_REGION, VITE_OAUTH_ORIGIN } = import.meta.env
   try {
+    if (VITE_NOTEBOOK_URL && VITE_COGNITO_CLIENT_ID) {
+      return parseCloudConfig({
+        notebookUrl: VITE_NOTEBOOK_URL, clientId: VITE_COGNITO_CLIENT_ID,
+        region: VITE_AWS_REGION || 'us-east-1', oauthOrigin: VITE_OAUTH_ORIGIN,
+      })
+    }
     const response = await fetch('/cloud.json', { cache: 'no-store' })
-    if (!response.ok) return null
-    const config = await response.json()
-    if (config.clientId && new URL(config.notebookUrl).origin === 'http://127.0.0.1:4566') return config
+    const config = response.ok ? parseCloudConfig(await response.json()) : null
+    if (config?.local && !['localhost', '127.0.0.1'].includes(location.hostname)) return null
+    return config
   } catch {
-    // A browser-only installation has no Floci configuration.
+    // Browser-only installations can run without a cloud configuration.
+    return null
   }
-  return null
 }
 
 export class SessionExpired extends Error {}
@@ -41,8 +60,8 @@ export class Cloud {
     const { CognitoIdentityProviderClient, SignUpCommand, ConfirmSignUpCommand, InitiateAuthCommand, RevokeTokenCommand } =
       await import('@aws-sdk/client-cognito-identity-provider')
     this.client ??= new CognitoIdentityProviderClient({
-      region: 'us-east-1',
-      endpoint: new URL('/cognito', location.origin).href,
+      region: this.config.region,
+      endpoint: this.config.local ? new URL('/cognito', location.origin).href : undefined,
       maxAttempts: 1,
     })
     return { client: this.client, SignUpCommand, ConfirmSignUpCommand, InitiateAuthCommand, RevokeTokenCommand }
@@ -81,9 +100,9 @@ export class Cloud {
   }
 
   async finishGoogle(params: URLSearchParams) {
-    if (!this.config.googleEnabled) throw new Error('Google sign-in is disabled.')
+    if (!this.config.oauthOrigin) throw new Error('Google sign-in is disabled.')
     const { grant, expectedSub } = consumeGoogleCode(this.config.clientId, params)
-    const result = await oauthTokens(this.config.clientId, grant)
+    const result = await oauthTokens(this.config, grant)
     const sub = subject(result.AccessToken)
     if (!result.RefreshToken || (expectedSub && sub !== expectedSub)) throw new SessionExpired()
     // Email is a display label only. Notebook ownership always comes from the access token.
@@ -148,7 +167,7 @@ export class Session {
   private async refresh() {
     try {
       if (this.login.google) {
-        this.setTokens(await oauthTokens(this.cloud.config.clientId, {
+        this.setTokens(await oauthTokens(this.cloud.config, {
           grant_type: 'refresh_token', refresh_token: this.login.refreshToken,
         }))
         return

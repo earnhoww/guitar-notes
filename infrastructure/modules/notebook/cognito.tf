@@ -1,24 +1,21 @@
-variable "google_oauth" {
-  description = "Optional Google web OAuth client for local Cognito federation."
-  type = object({
-    client_id     = string
-    client_secret = string
-  })
-  sensitive = true
-  default   = null
-
-  validation {
-    condition     = var.google_oauth == null ? true : alltrue([for value in values(var.google_oauth) : try(trimspace(value) != "", false)])
-    error_message = "Provide both Google client credentials or omit google_oauth."
-  }
-}
-
 locals {
   google_enabled = nonsensitive(var.google_oauth != null)
 }
 
 resource "aws_cognito_user_pool" "notebook" {
-  name = "guitar-notes"
+  name                     = "guitar-notes"
+  username_attributes      = local.use_floci ? null : ["email"]
+  auto_verified_attributes = local.use_floci ? null : ["email"]
+  dynamic "username_configuration" {
+    for_each = local.use_floci ? [] : [1]
+    content { case_sensitive = false }
+  }
+}
+
+resource "aws_cognito_user_pool_domain" "notebook" {
+  count        = local.google_enabled && !local.use_floci ? 1 : 0
+  domain       = "guitar-notes-${aws_apigatewayv2_api.api_gateway.id}"
+  user_pool_id = aws_cognito_user_pool.notebook.id
 }
 
 resource "aws_cognito_identity_provider" "google" {
@@ -46,17 +43,6 @@ resource "aws_cognito_user_pool_client" "notebook" {
   # Explicit empty lists clear the previous OAuth settings when Google is disabled.
   allowed_oauth_flows  = local.google_enabled ? ["code"] : []
   allowed_oauth_scopes = local.google_enabled ? ["openid", "email", "profile"] : []
-  callback_urls        = local.google_enabled ? ["http://localhost:5173/", "http://localhost:8080/"] : []
+  callback_urls        = local.google_enabled ? [for origin in var.frontend_origins : "${origin}/"] : []
 }
 
-output "google_enabled" {
-  value = local.google_enabled
-}
-
-output "user_pool_id" {
-  value = aws_cognito_user_pool.notebook.id
-}
-
-output "user_pool_client_id" {
-  value = aws_cognito_user_pool_client.notebook.id
-}

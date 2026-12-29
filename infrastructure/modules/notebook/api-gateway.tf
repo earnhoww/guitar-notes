@@ -3,7 +3,7 @@ resource "aws_apigatewayv2_api" "api_gateway" {
   protocol_type = "HTTP"
 
   cors_configuration {
-    allow_origins  = ["http://localhost:5173", "http://localhost:8080"]
+    allow_origins  = var.frontend_origins
     allow_methods  = ["GET", "PUT"]
     allow_headers  = ["Authorization", "Content-Type", "If-Match", "If-None-Match"]
     expose_headers = ["ETag"]
@@ -25,8 +25,7 @@ resource "aws_apigatewayv2_authorizer" "cognito" {
   identity_sources = ["$request.header.Authorization"]
 
   jwt_configuration {
-    # Must match Cognito's issuer, including the host in FLOCI_BASE_URL.
-    issuer   = "${local.floci_endpoint}/${aws_cognito_user_pool.notebook.id}"
+    issuer   = local.use_floci ? "${var.floci_endpoint}/${aws_cognito_user_pool.notebook.id}" : "https://${aws_cognito_user_pool.notebook.endpoint}"
     audience = [aws_cognito_user_pool_client.notebook.id]
   }
 }
@@ -47,17 +46,15 @@ resource "aws_apigatewayv2_stage" "default" {
   auto_deploy = true
 }
 
-# The local provider skips account discovery, so execution_arn lacks its account ID.
-data "aws_caller_identity" "current" {}
+# Floci omits the account from execution_arn when discovery is disabled.
+data "aws_caller_identity" "current" {
+  count = local.use_floci ? 1 : 0
+}
 
 resource "aws_lambda_permission" "notebook" {
   statement_id  = "AllowNotebookApi"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.notebook.function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "arn:aws:execute-api:${aws_apigatewayv2_api.api_gateway.region}:${data.aws_caller_identity.current.account_id}:${aws_apigatewayv2_api.api_gateway.id}/$default/*/notebook"
-}
-
-output "notebook_url" {
-  value = "${local.floci_endpoint}/_aws/execute-api/${aws_apigatewayv2_api.api_gateway.id}/$default/notebook"
+  source_arn    = local.use_floci ? "arn:aws:execute-api:${var.aws_region}:${data.aws_caller_identity.current[0].account_id}:${aws_apigatewayv2_api.api_gateway.id}/$default/*/notebook" : "${aws_apigatewayv2_api.api_gateway.execution_arn}/$default/*/notebook"
 }

@@ -12,5 +12,7 @@ personal.md
 **/*.tfstate
 **/*.tfstate.*
 **/*.tfvars
+!infrastructure/environments/aws/terraform.tfvars
 **/*.tfvars.json
 /data/**
+/infrastructure/iam/

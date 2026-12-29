@@ -27,17 +27,12 @@ provider "aws" {
   s3_use_path_style           = true
 
   endpoints {
-    apigatewayv2   = local.floci_endpoint
-    cognitoidp     = local.floci_endpoint
-    dynamodb       = local.floci_endpoint
-    secretsmanager = local.floci_endpoint
-    s3             = local.floci_endpoint
-    sns            = local.floci_endpoint
-    sqs            = local.floci_endpoint
-    ssm            = local.floci_endpoint
-    sts            = local.floci_endpoint
-    lambda         = local.floci_endpoint
-    iam            = local.floci_endpoint
-    logs           = local.floci_endpoint
+    apigatewayv2 = local.floci_endpoint
+    cognitoidp   = local.floci_endpoint
+    s3           = local.floci_endpoint
+    sts          = local.floci_endpoint
+    lambda       = local.floci_endpoint
+    iam          = local.floci_endpoint
+    logs         = local.floci_endpoint
   }
 }

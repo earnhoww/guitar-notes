@@ -5,8 +5,8 @@ import { test } from 'node:test'
 
 const endpoint = 'http://127.0.0.1:4566'
 const origin = 'http://localhost:5173'
-const outputs = JSON.parse(execFileSync('terraform', ['-chdir=infrastructure', 'output', '-json'], { encoding: 'utf8' }))
-const url = new URL(outputs.notebook_url.value)
+const outputs = JSON.parse(execFileSync('terraform', ['-chdir=infrastructure/environments/local', 'output', '-json'], { encoding: 'utf8' }))
+const url = new URL(outputs.cloud_config.value.notebookUrl)
 assert.equal(url.origin, endpoint)
 
 async function cognito(action: string, body: object) {

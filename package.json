@@ -6,14 +6,15 @@
   "scripts": {
     "dev": "vite",
     "cloud:configure": "node scripts/configure-cloud.mjs",
+    "deploy:frontend": "node scripts/deploy-frontend.mjs",
     "build": "tsc --noEmit && vite build",
     "build:backend": "esbuild ./backend/notebook.ts --bundle --platform=node --target=node24 --format=esm --outfile=backend/dist/notebook.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",
-    "test:floci": "node --test test/notebook.floci.ts",
-    "test:gateway": "node --test test/api-gateway.floci.ts"
+    "test:floci": "node --test test/notebook.floci.ts test/api-gateway.floci.ts",
+    "test:gateway": "node --test test/api-gateway.aws.ts"
   },
   "engines": {
     "node": ">=24.0.0"

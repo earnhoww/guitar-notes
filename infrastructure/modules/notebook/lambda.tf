@@ -5,8 +5,8 @@ locals {
 
 data "archive_file" "notebook" {
   type             = "zip"
-  source_file      = "${path.module}/../backend/dist/notebook.mjs"
-  output_path      = "${path.module}/.terraform/notebook.zip"
+  source_file      = "${path.module}/../../../backend/dist/notebook.mjs"
+  output_path      = "${path.root}/.terraform/notebook.zip"
   output_file_mode = "0644"
 }
 
@@ -23,7 +23,8 @@ resource "aws_iam_role" "notebook" {
 }
 
 resource "aws_cloudwatch_log_group" "notebook" {
-  name = "/aws/lambda/${local.notebook_function_name}"
+  retention_in_days = local.use_floci ? null : 14
+  name              = "/aws/lambda/${local.notebook_function_name}"
 }
 
 resource "aws_iam_role_policy" "notebook" {
@@ -65,11 +66,9 @@ resource "aws_lambda_function" "notebook" {
   source_code_hash = data.archive_file.notebook.output_base64sha256
 
   environment {
-    variables = {
+    variables = merge({
       NOTEBOOK_BUCKET = local.notebook_bucket.bucket
-      # Lambda runs in a separate container on the Compose network.
-      AWS_ENDPOINT_URL_S3 = "http://floci:4566"
-    }
+    }, local.use_floci ? { AWS_ENDPOINT_URL_S3 = "http://floci:4566" } : {})
   }
 
   depends_on = [aws_iam_role_policy.notebook]

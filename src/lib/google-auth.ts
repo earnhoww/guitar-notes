@@ -8,12 +8,12 @@ function base64url(bytes: Uint8Array) {
 }
 
 export async function startGoogle(config: CloudConfig, expectedSub?: string) {
-  if (!config.googleEnabled) throw new Error('Google sign-in is disabled.')
+  if (!config.oauthOrigin) throw new Error('Google sign-in is disabled.')
   const state = base64url(crypto.getRandomValues(new Uint8Array(32)))
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)))
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
   const redirect = location.origin + '/'
-  const authorize = new URL('/cognito-idp/oauth2/authorize', config.notebookUrl)
+  const authorize = new URL(config.local ? '/cognito-idp/oauth2/authorize' : '/oauth2/authorize', config.oauthOrigin)
   authorize.search = new URLSearchParams({
     identity_provider: 'Google', client_id: config.clientId, redirect_uri: redirect,
     response_type: 'code', scope: 'openid email profile', state,
@@ -50,8 +50,9 @@ export function consumeGoogleCode(clientId: string, params: URLSearchParams) {
 }
 
 // Both grants go to Cognito. Only Cognito exchanges credentials with Google.
-export async function oauthTokens(clientId: string, grant: Record<string, string>) {
-  const response = await fetch('/cognito-idp/oauth2/token', {
+export async function oauthTokens({ clientId, oauthOrigin, local }: CloudConfig, grant: Record<string, string>) {
+  if (!oauthOrigin) throw new Error('Google sign-in is disabled.')
+  const response = await fetch(local ? '/cognito-idp/oauth2/token' : new URL('/oauth2/token', oauthOrigin), {
     method: 'POST',
     body: new URLSearchParams({ client_id: clientId, ...grant }),
     cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000),

@@ -21,18 +21,22 @@ npm run dev
 
 Open the local URL printed by Vite.
 
-## Sign in to a local cloud notebook
+## Local cloud development
 
-Follow the [Floci and Terraform setup](docs/CLOUD_INFRA.md) to enable the **Sign in** button. Without cloud configuration the app continues to work in browser-only mode.
+Use the [Floci setup](docs/CLOUD_INFRA.md#local-development) to run the backend with the optional Docker Compose `local` profile. Local accounts use test usernames, passwords and confirmation code `123456`.
+
+## Sign in to an AWS notebook
+
+Follow the [AWS and Terraform setup](docs/CLOUD_INFRA.md) to enable the **Sign in** button. Without cloud configuration the app continues to work in browser-only mode.
 
 For **Continue with Google**, follow the [optional Google OAuth setup](docs/CLOUD_INFRA.md#google-sign-in). Google sign-in and password sign-in create separate notebooks.
 
-1. Open [localhost:8080](http://localhost:8080) or [localhost:5173](http://localhost:5173) on the computer running Floci.
-2. Choose **Sign in**, then **Create account**. Use a test password and enter `123456` for the local emulator confirmation code.
+1. Open [localhost:8080](http://localhost:8080) or [localhost:5173](http://localhost:5173).
+2. Choose **Sign in**, then **Create account**. Enter your email and password, then confirm with the code sent to your email.
 3. Sign in to open your account's notebook. To bring in existing ideas, choose **Copy browser ideas** in the empty workspace or under your username. The original browser notebook stays on this device.
 4. Wait for **Cloud synced** before closing the tab. Sign out under your username to reopen the browser notebook.
 
-A second browser can open the same account on this computer. Reload to fetch new edits. If another session saves first, choose **Keep both** to retain differing ideas as separate copies or **Use cloud version** to discard your draft. **Export draft** downloads a JSON backup before you decide.
+A second browser can open the same account. Reload to fetch new edits. If another session saves first, choose **Keep both** to retain differing ideas as separate copies or **Use cloud version** to discard your draft. **Export draft** downloads a JSON backup before you decide.
 
 ## Use the notebook
 

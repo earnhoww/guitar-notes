@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { consumeGoogleCode, startGoogle } from '../src/lib/google-auth.ts'
+import { consumeGoogleCode, oauthTokens, startGoogle } from '../src/lib/google-auth.ts'
 
-const config = { clientId: 'notebook-web', notebookUrl: 'http://127.0.0.1:4566/api/notebook', googleEnabled: true }
+import { parseCloudConfig } from '../src/lib/cloud.ts'
+
+const config = { clientId: 'notebook-web', region: 'us-east-1', notebookUrl: 'https://abc.execute-api.us-east-1.amazonaws.com/notebook', oauthOrigin: 'https://example.auth.us-east-1.amazoncognito.com' }
 
 test('Google sign-in uses a one-time state and a matching PKCE verifier', async t => {
   const storage = new Map<string, string>()
@@ -25,11 +27,11 @@ test('Google sign-in uses a one-time state and a matching PKCE verifier', async 
     })
   }
 
-  await assert.rejects(startGoogle({ ...config, googleEnabled: false }))
+  await assert.rejects(startGoogle({ ...config, oauthOrigin: null }))
   assert.equal(redirect, '')
   await startGoogle(config, 'existing-user')
   const url = new URL(redirect)
-  assert.equal(url.origin + url.pathname, 'http://127.0.0.1:4566/cognito-idp/oauth2/authorize')
+  assert.equal(url.origin + url.pathname, config.oauthOrigin + '/oauth2/authorize')
   assert.equal(url.searchParams.get('identity_provider'), 'Google')
   assert.equal(url.searchParams.get('redirect_uri'), origin + '/')
   assert.equal(url.searchParams.get('response_type'), 'code')
@@ -52,4 +54,24 @@ test('Google sign-in uses a one-time state and a matching PKCE verifier', async 
   canceled.set('error', 'access_denied')
   assert.throws(() => consumeGoogleCode(config.clientId, canceled))
   assert.equal(storage.size, 0)
+})
+
+test('cloud settings require regional AWS endpoints', () => {
+  assert.deepEqual(parseCloudConfig(config), config)
+  assert.equal(parseCloudConfig({ ...config, region: 'ap-southeast-1' }), null)
+  const local = { ...config, notebookUrl: 'http://127.0.0.1:4566/notebook', oauthOrigin: null }
+  assert.equal(parseCloudConfig(local)?.local, true)
+  assert.equal(parseCloudConfig({ ...local, notebookUrl: 'http://example.com:4566/notebook' }), null)
+  assert.equal(parseCloudConfig({ ...config, local: true })?.local, undefined)
+  assert.equal(parseCloudConfig({ ...config, oauthOrigin: 'https://example.org' }), null)
+})
+
+test('OAuth refresh goes directly to the Cognito domain', async t => {
+  t.mock.method(globalThis, 'fetch', async (url: URL, init: RequestInit) => {
+    assert.equal(url.href, config.oauthOrigin + '/oauth2/token')
+    assert.equal(String(init.body), 'client_id=notebook-web&grant_type=refresh_token&refresh_token=sample')
+    return Response.json({ access_token: 'renewed', expires_in: 3600 })
+  })
+  const tokens = await oauthTokens(config, { grant_type: 'refresh_token', refresh_token: 'sample' })
+  assert.equal(tokens.AccessToken, 'renewed')
 })
